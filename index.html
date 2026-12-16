@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Hybrid Lab • 4x</title>
+
+  <!-- iOS PWA Meta Tags -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Hybrid Lab 4x" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0F172A" />
+  <meta name="format-detection" content="telephone=no" />
+
+  <!-- Icons & Manifest -->
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="icon" type="image/png" sizes="512x512" href="./icons/icon-512.png" />
+
+  <link rel="stylesheet" href="./css/styles.css?v=2.1.0" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Fixed App Header -->
+    <header id="app-header" class="app-header"></header>
+
+    <!-- Main Scrollable Viewport -->
+    <main id="app-main" class="app-main" role="main"></main>
+
+    <!-- Bottom iOS Tab Bar -->
+    <nav id="app-tabbar" class="app-tabbar" aria-label="Navegação principal"></nav>
+
+    <!-- Modal / Bottom Sheet Container -->
+    <div id="modal-root" class="modal-root" aria-hidden="true"></div>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-root" class="toast-root" aria-live="polite"></div>
+  </div>
+
+  <script type="module" src="./js/app.js?v=2.1.0"></script>
+</body>
+</html>
