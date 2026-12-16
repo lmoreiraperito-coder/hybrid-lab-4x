@@ -798,20 +798,67 @@ export const WORKOUT_TEMPLATES = {
 
 export const BUILTIN_DOCS = [
   {
+    id: 'doc_guia_completo_app',
+    name: '📖 Guia Completo do App & Novidades (v2.1.1)',
+    category: 'Resumo do App',
+    isBuiltIn: true,
+    sizeLabel: 'Atualizado',
+    addedAt: '2026-12-16',
+    content: `HYBRID LAB • 4X — GUIA COMPLETO & REGRAS ATIVAS (v2.1.1)
+
+========================================
+1. ABA HOJE (SEU TREINO DO DIA)
+========================================
+• Trocar Treino (🔀): faça C hoje e o app move B automaticamente para o próximo dia da fila, sem duplicar.
+• Ações Rápidas: ⚡ Rápido (só compostos), ⏭️ Adiar, 🔄 Consolidar (Full Body) e 🔄 Trocar dia do CrossFit.
+• Régua de Calendário: arraste para ver 7 dias passados e 14 dias futuros (sincronizado com a data real).
+• Strong Base / Mobilidade (caixa amarela): separada dia por dia (SEG a SEX) via IA, com botões ✓ (feito) e "Não fiz".
+• Cartões de Exercício:
+  - Toque para abrir/recolher; setas ↑ ↓ reordenam o exercício na hora.
+  - Principal ▾: escolha a variação manualmente (cada variação guarda seu próprio peso separado; se ainda não tiver carga, começa em branco).
+  - ⚖ Unidade & Placas: escolha kg, Peso Corporal ou Placas com peso configurável por academia (1,25 kg / 2,5 kg / 5 kg / 7 kg / 7,5 kg / 10 kg ou livre) — o app converte para kg reais nos gráficos!
+  - Aquecimento Flexível: escolha 0 (Direto), 1 (Reconh. ~65%) ou 2 (Aq1 ~50% + Aq2 ~75%) + botão ↻ %.
+  - ⏭️ Não fiz: pula o exercício sem entrar no gráfico nem no Radar e sem travar os 100%.
+• Concluir Treino: check-out 100% manual (ou ⌚ Puxar Garmin), Prontidão, PSE e dores articulares. Após concluir, todos os ✓ e cargas ficam salvos e visíveis no dia!
+
+========================================
+2. OUTRAS ABAS & PAINEL LM (ÍCONE LM ⚙)
+========================================
+• Fila Flutuante: sequência ABC 5x (SEG–SEX), LPO Fixo (TER 17h + SÁB 09h com calculadora de 60%–95% do PR) e CrossFit paralelo (sem penalizar o Radar).
+• Evolução: visão Geral + Por Exercício (Musculação, LPO e CrossFit entram automaticamente).
+• Radar: teia articular (Lombar, Joelho D, Cotovelo D, Tríceps E, Ombro D) + volume semanal.
+• Acervo:
+  - Quadro da Semana (Prints): limpeza automática após 8 dias + ✨ Ler Prints com IA.
+  - Diário de CrossFit: busca permanente + 📄 Gerar PDF estilo planilha.
+  - Planilhas & PDFs: Strong Base com ✨ IA (lê SEG–SEX e guarda no banco de 6 meses).
+• Painel LM (ícone LM ⚙ no topo):
+  - Ciclo 8 Semanas (virada auto segunda-feira, voltar p/ Sem. 1 ou reiniciar).
+  - ✈️ Modo Viagem (congela fila e PRs; >5 dias fora ativa Readaptação -10%).
+  - Exportar / Restaurar Backup (.json) + Garmin/Intervals.icu + Chave IA Gemini (tudo salvo apenas no seu iPhone).
+
+========================================
+3. ÚLTIMAS VERSÕES
+========================================
+• v2.1.1: Hospedagem definitiva gratuita no GitHub Pages + README e este Guia no Acervo.
+• v2.1.0: Peso por placa configurável, botão "Não fiz" nos exercícios e Strong Base, manutenção dos ✓ após concluir treino e botão "🔀 Trocar Treino".
+• v2.0.3: Leitura Strong Base dia por dia (SEG–SEX).
+• v2.0.2: Suporte a chaves Gemini AQ. + modelo gemini-3.5-flash-lite.`
+  },
+  {
     id: 'doc_fila_flutuante',
     name: 'Protocolo Fila Flutuante ABC 5x & Readaptação.pdf',
     category: 'Protocolo Oficial',
     isBuiltIn: true,
     sizeLabel: 'Guia Interno',
-    addedAt: '2026-12-13',
-    content: `HYBRID LAB — PROTOCOLO v2.0 (ABC 5X/SEMANA)
+    addedAt: '2026-12-16',
+    content: `HYBRID LAB — PROTOCOLO v2.1 (ABC 5X/SEMANA)
 
 1. FILA FLUTUANTE ABC (5X/SEMANA)
 TREINO A (Costas/Bíceps/Trapézio) → TREINO B (Peito/Ombro/Tríceps) → TREINO C (Pernas Completo).
-Cada exercício começa com cargas em branco na 1ª execução: digite o peso real que utilizar e o app memoriza automaticamente por variação, calculando aquecimentos (0, 1 ou 2) e progressões em kg ou placas.
+Você pode trocar a ordem do dia em "🔀 Trocar Treino" (o treino substituído vai automaticamente para o próximo dia da fila).
 
 2. CROSSFIT + LEITOR IA (GEMINI)
-Suba os prints semanais no Quadro da Semana (expiram em 8 dias) e use "Ler Prints com IA" para transcrever cada WOD automaticamente no respectivo dia da semana!
+Suba os prints semanais no Quadro da Semana (expiram em 8 dias) e use "✨ Ler Prints com IA" para transcrever cada WOD automaticamente no respectivo dia da semana!
 
 3. LPO FIXO & GARMIN
 LPO fixo nas Terças 17h e Sábados 09h com PRs + tabela de 60%–95%. Garmin via Intervals.icu separa tempo de Força e tempo de Cardio (Core/Mobilidade).`
@@ -822,12 +869,13 @@ LPO fixo nas Terças 17h e Sábados 09h com PRs + tabela de 60%–95%. Garmin vi
     category: 'Manual de Força',
     isBuiltIn: true,
     sizeLabel: 'Guia Interno',
-    addedAt: '2026-12-13',
-    content: `MANUAL DE PROGRESSÃO — HYBRID LAB v2.0
+    addedAt: '2026-12-16',
+    content: `MANUAL DE PROGRESSÃO — HYBRID LAB v2.1
 
-• Unidades Flexíveis: alterne entre kg, placas (5 kg/placa na polia, progressão +1 placa) e Peso Corporal.
+• Unidades & Placas Configuráveis: alterne entre kg, Peso Corporal e Placas (escolha 1,25 kg, 2,5 kg, 5 kg, 7 kg, 7,5 kg, 10 kg ou valor livre conforme a academia — a Evolução sempre calcula o kg real).
 • Aquecimento Flexível: escolha 0 (Direto p/ válidas), 1 (Reconhecimento) ou 2 (Aq1 ~50% + Aq2 ~75%) em cada exercício.
-• Memória por Variação: ao trocar para uma variação que ainda não tem carga salva, ela inicia em branco até você alimentar seu peso real.`
+• Memória por Variação: ao trocar para uma variação que ainda não tem carga salva, ela inicia em branco até você alimentar seu peso real.
+• Exercícios Pulados: use "⏭️ Não fiz" para não sujar seu histórico nem o volume semanal.`
   }
 ];
 

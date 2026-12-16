@@ -1,10 +1,10 @@
-const CACHE_NAME = 'hybrid-lab-4x-v2.1.0';
+const CACHE_NAME = 'hybrid-lab-4x-v2.1.1';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
   './manifest.json',
   './css/styles.css',
-  './css/styles.css?v=2.1.0',
+  './css/styles.css?v=2.1.1',
   './js/data.js',
   './js/db.js',
   './js/engine.js',
@@ -16,7 +16,7 @@ const ASSETS_TO_CACHE = [
   './js/views/analytics.js',
   './js/views/painel.js',
   './js/app.js',
-  './js/app.js?v=2.1.0',
+  './js/app.js?v=2.1.1',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png'
