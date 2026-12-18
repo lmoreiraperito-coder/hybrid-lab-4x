@@ -1,9 +1,9 @@
 // Clean, responsive, Apple-grade inline SVG charts (Zero external CDN dependencies)
 
 /**
- * Renders the Load Progression Line Chart (Sem. 1 -> Sem. 6)
+ * Renders the Load Progression Line Chart (Sem. 1 -> Sem. 6) with modality-matched strokeColor.
  */
-export function renderLineChartSVG(points, unit = 'kg') {
+export function renderLineChartSVG(points, unit = 'kg', strokeColor = '#1D4ED8') {
   const width = 340;
   const height = 190;
   const padL = 42;
@@ -62,7 +62,7 @@ export function renderLineChartSVG(points, unit = 'kg') {
     if (futurePoints.length > 0 && slope > 0) {
       const targetIdx = futurePoints[futurePoints.length - 1].idx;
       const projVal = Math.min(maxVal, last.value + slope * (targetIdx - last.idx) * 0.7);
-      projLine = `<line x1="${last.x.toFixed(1)}" y1="${last.y.toFixed(1)}" x2="${getX(targetIdx).toFixed(1)}" y2="${getY(projVal).toFixed(1)}" stroke="#93C5FD" stroke-width="2" stroke-dasharray="5 4" />`;
+      projLine = `<line x1="${last.x.toFixed(1)}" y1="${last.y.toFixed(1)}" x2="${getX(targetIdx).toFixed(1)}" y2="${getY(projVal).toFixed(1)}" stroke="${strokeColor}" stroke-opacity="0.45" stroke-width="2" stroke-dasharray="5 4" />`;
     }
   }
 
@@ -70,6 +70,7 @@ export function renderLineChartSVG(points, unit = 'kg') {
     .map((p, idx) => `<text x="${getX(idx).toFixed(1)}" y="${height - 8}" text-anchor="middle" font-size="10" font-weight="600" fill="#64748B">${p.label}</text>`)
     .join('');
 
+  const gradId = `lineGrad_${strokeColor.replace(/[^a-zA-Z0-9]/g, '')}`;
   const dots = plotted
     .map((p, i) => {
       const isLast = i === plotted.length - 1;
@@ -78,8 +79,8 @@ export function renderLineChartSVG(points, unit = 'kg') {
       const anchor = isFirst ? 'start' : 'middle';
       return `
         <g>
-          ${isLast ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="8" fill="rgba(29,78,216,0.16)" />` : ''}
-          <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${isLast ? 4.8 : 3.8}" fill="${isLast ? '#1D4ED8' : '#FFFFFF'}" stroke="#1D4ED8" stroke-width="2.4" />
+          ${isLast ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="8" fill="${strokeColor}" fill-opacity="0.16" />` : ''}
+          <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${isLast ? 4.8 : 3.8}" fill="${isLast ? strokeColor : '#FFFFFF'}" stroke="${strokeColor}" stroke-width="2.4" />
           <text x="${labelX.toFixed(1)}" y="${(p.y - 10).toFixed(1)}" text-anchor="${anchor}" font-size="10.5" font-weight="700" fill="#0F172A">${String(p.value).replace('.', ',')}</text>
         </g>
       `;
@@ -89,16 +90,122 @@ export function renderLineChartSVG(points, unit = 'kg') {
   return `
     <svg viewBox="0 0 ${width} ${height}" width="100%" style="display:block;overflow:visible;" role="img" aria-label="Gráfico de evolução de carga">
       <defs>
-        <linearGradient id="cobaltAreaGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#1D4ED8" stop-opacity="0.22" />
-          <stop offset="100%" stop-color="#1D4ED8" stop-opacity="0.01" />
+        <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="${strokeColor}" stop-opacity="0.22" />
+          <stop offset="100%" stop-color="${strokeColor}" stop-opacity="0.01" />
         </linearGradient>
       </defs>
       ${gridHtml}
-      ${areaPath ? `<path d="${areaPath}" fill="url(#cobaltAreaGrad)" />` : ''}
+      ${areaPath ? `<path d="${areaPath}" fill="url(#${gradId})" />` : ''}
       ${projLine}
-      <path d="${linePath}" fill="none" stroke="#1D4ED8" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="${linePath}" fill="none" stroke="${strokeColor}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
       ${dots}
+      ${xLabels}
+    </svg>
+  `;
+}
+
+/**
+ * Renders a Multi-Line Colored Chart for General Evolution (one distinct color per modality:
+ * Musculação = Emerald #059669, LPO = Amber #D97706, CrossFit = Violet #7C3AED, Cardio = Cobalt #1D4ED8).
+ */
+export function renderMultiLineChartSVG(weekLabels = [], seriesList = []) {
+  const width = 340;
+  const height = 196;
+  const padL = 36;
+  const padR = 18;
+  const padT = 24;
+  const padB = 30;
+  const plotW = width - padL - padR;
+  const plotH = height - padT - padB;
+
+  const activeSeries = (seriesList || []).filter((s) =>
+    (s.points || []).some((p) => p.value !== null && p.value !== undefined && p.value > 0)
+  );
+
+  if (activeSeries.length === 0) {
+    return `<div class="muted" style="text-align:center;padding:30px 0;">Registre treinos para visualizar a evolução colorida por modalidade.</div>`;
+  }
+
+  const allVals = activeSeries.flatMap((s) => s.points.map((p) => p.value).filter((v) => v !== null && v !== undefined));
+  const rawMax = Math.max(3, ...allVals);
+  const maxVal = Math.ceil(rawMax + 1);
+  const minVal = 0;
+
+  const totalSlots = Math.max(1, weekLabels.length);
+  const getX = (idx) => padL + (totalSlots <= 1 ? plotW / 2 : (idx / (totalSlots - 1)) * plotW);
+  const getY = (val) => padT + plotH - ((val - minVal) / Math.max(1, maxVal - minVal)) * plotH;
+
+  // Horizontal grid lines
+  const gridSteps = Math.min(4, maxVal);
+  let gridHtml = '';
+  for (let i = 0; i <= gridSteps; i++) {
+    const ratio = i / gridSteps;
+    const y = padT + ratio * plotH;
+    const labelVal = Math.round(maxVal - ratio * (maxVal - minVal));
+    gridHtml += `
+      <line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="#E2E8F0" stroke-dasharray="3 3" stroke-width="1" />
+      <text x="${padL - 7}" y="${y + 4}" text-anchor="end" font-size="10" font-weight="600" fill="#64748B">${labelVal}</text>
+    `;
+  }
+
+  const xLabels = weekLabels
+    .map((lbl, idx) => `<text x="${getX(idx).toFixed(1)}" y="${height - 8}" text-anchor="middle" font-size="10" font-weight="600" fill="#64748B">${lbl}</text>`)
+    .join('');
+
+  // Track occupied (weekIdx, value) slots so identical counts don't hide each other!
+  const collisionTracker = new Map();
+
+  const seriesHtml = activeSeries
+    .map((s) => {
+      const plotted = s.points
+        .map((p, idx) => {
+          if (p.value === null || p.value === undefined) return null;
+          const colKey = `${idx}_${p.value}`;
+          const dupCount = collisionTracker.get(colKey) || 0;
+          collisionTracker.set(colKey, dupCount + 1);
+          const dx = dupCount === 0 ? 0 : dupCount % 2 === 1 ? 5 : -5;
+          const dy = dupCount === 0 ? 0 : -dupCount * 2.5;
+          return {
+            ...p,
+            idx,
+            x: getX(idx) + dx,
+            y: getY(p.value) + dy,
+            labelOffsetY: -9 - dupCount * 11
+          };
+        })
+        .filter(Boolean);
+
+      const linePath = plotted.length >= 2
+        ? plotted.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')
+        : '';
+
+      const dotsHtml = plotted
+        .map((p, i) => {
+          const isLast = i === plotted.length - 1;
+          return `
+            <g>
+              ${isLast ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="7" fill="${s.color}" fill-opacity="0.16" />` : ''}
+              <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${isLast ? 4.4 : 3.6}" fill="${isLast ? s.color : '#FFFFFF'}" stroke="${s.color}" stroke-width="2.3" />
+              <text x="${p.x.toFixed(1)}" y="${(p.y + p.labelOffsetY).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="800" fill="${s.color}">${p.value}</text>
+            </g>
+          `;
+        })
+        .join('');
+
+      return `
+        <g>
+          ${linePath ? `<path d="${linePath}" fill="none" stroke="${s.color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />` : ''}
+          ${dotsHtml}
+        </g>
+      `;
+    })
+    .join('');
+
+  return `
+    <svg viewBox="0 0 ${width} ${height}" width="100%" style="display:block;overflow:visible;" role="img" aria-label="Gráfico colorido de evolução por modalidade">
+      ${gridHtml}
+      ${seriesHtml}
       ${xLabels}
     </svg>
   `;

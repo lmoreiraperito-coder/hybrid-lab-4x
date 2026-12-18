@@ -34,12 +34,7 @@ export function renderHojeTab(state, userItems = [], printThumbUrls = {}) {
   const currentSlotStatus = activeSlot === 'secondary' ? dayPlan.secondaryStatus : dayPlan.status;
   const cfPrints = userItems.filter((it) => it.kind === 'cf_print');
 
-  // Quick mode filters exercises to compound lifts only
-  const visibleExercises = draft
-    ? (state.queue.quickMode && draft.type === 'strength'
-        ? draft.exercises.filter((e) => e.compound)
-        : draft.exercises)
-    : [];
+  const visibleExercises = draft ? draft.exercises : [];
 
   const activeExercises = visibleExercises.filter((ex) => !ex.skipped);
   const skippedExercisesCount = visibleExercises.length - activeExercises.length;
@@ -47,25 +42,20 @@ export function renderHojeTab(state, userItems = [], printThumbUrls = {}) {
   const doneSets = activeExercises.reduce((acc, ex) => acc + ex.sets.filter((s) => s.done).length, 0);
   const progressPct = totalSets > 0 ? Math.round((doneSets / totalSets) * 100) : (visibleExercises.length > 0 ? 100 : 0);
 
-  const estMin = draft
-    ? Math.max(20, Math.round(draft.estMinutes * (state.queue.quickMode ? 0.65 : 1)))
-    : 0;
+  const estMin = draft ? Math.max(20, Math.round(draft.estMinutes)) : 0;
 
-  // Quick Action Pills (top bar — "+ Exercício" moved below the last exercise of the day!)
-  const canSwapStrength = !state.travelMode.active && (isStrengthDay || templateId === 'REST');
-  const hasQuickActions = (isStrengthDay && !state.travelMode.active) || canSwapStrength || isCrossfitDay;
+  // Quick Action Pills (top bar — Quick Mode removed; Trocar / Antecipar available even on Sáb/Dom!)
+  const canSwapOrAnticipate = !state.travelMode.active;
+  const hasQuickActions = canSwapOrAnticipate || isCrossfitDay;
   const quickActionsHtml = hasQuickActions
     ? `
       <div class="quick-actions" role="toolbar" aria-label="Ações rápidas">
-        ${canSwapStrength ? `
+        ${canSwapOrAnticipate ? `
           <button class="action-chip" data-action="open-swap-workout">
-            🔀 Trocar Treino
+            ${isStrengthDay ? '🔀 Trocar Treino' : '⏩ Antecipar Treino'}
           </button>
         ` : ''}
         ${isStrengthDay && !state.travelMode.active ? `
-          <button class="action-chip ${state.queue.quickMode ? 'active' : ''}" data-action="toggle-quick">
-            ⚡ Rápido
-          </button>
           <button class="action-chip" data-action="postpone-today">
             ⏭️ Adiar
           </button>
@@ -332,9 +322,6 @@ export function renderHojeTab(state, userItems = [], printThumbUrls = {}) {
       heroBadges.push(`<span class="badge badge-cobalt">⚡ Fila Flutuante${hasTwoSessions ? ' • Manhã' : ''}</span>`);
     }
 
-    if (state.queue.quickMode && draft.type === 'strength') {
-      heroBadges.push(`<span class="badge badge-dark-amber">⚡ Modo Rápido (Compostos)</span>`);
-    }
     if (state.queue.readaptationActive && draft.type === 'strength') {
       heroBadges.push(`<span class="badge badge-dark-amber">📉 Readaptação -10%</span>`);
     }

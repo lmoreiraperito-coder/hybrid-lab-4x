@@ -1,5 +1,5 @@
 import { getExerciseAnalytics, getGeneralEvolutionAnalytics, getRadarAnalytics, formatKg } from '../engine.js';
-import { renderLineChartSVG, renderRadarChartSVG, renderVolumeBarChartHTML } from '../charts.js';
+import { renderLineChartSVG, renderMultiLineChartSVG, renderRadarChartSVG, renderVolumeBarChartHTML } from '../charts.js';
 
 const EXERCISE_LABELS = {
   stiff_rdl: 'Stiff (RDL)',
@@ -86,12 +86,25 @@ export function renderEvolucaoTab(state) {
             </span>
           </div>
           <div class="chart-wrap">
-            ${renderLineChartSVG(gen.weeklyPoints, 'treinos')}
+            ${renderMultiLineChartSVG(gen.weekLabels, gen.modalitySeries)}
           </div>
-          <div style="display:flex;justify-content:space-around;margin-top:10px;padding-top:10px;border-top:1px solid var(--border-subtle);font-size:12px;font-weight:700;">
-            <span style="color:#047857;">⚡ Força/LPO: ${gen.strengthCount}</span>
-            <span style="color:#6D28D9;">🔥 CrossFit: ${gen.cfCount}</span>
-            <span style="color:#1D4ED8;">🏃 Cardio: ${gen.cardioCount}</span>
+          <div style="display:flex;justify-content:space-around;flex-wrap:wrap;gap:8px 10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border-subtle);font-size:11.5px;font-weight:700;">
+            <span style="display:inline-flex;align-items:center;gap:5px;color:#059669;">
+              <span style="width:12px;height:3px;border-radius:3px;background:#059669;display:inline-block;"></span>
+              Musculação: ${gen.strengthCount}
+            </span>
+            <span style="display:inline-flex;align-items:center;gap:5px;color:#D97706;">
+              <span style="width:12px;height:3px;border-radius:3px;background:#D97706;display:inline-block;"></span>
+              LPO: ${gen.lpoCount}
+            </span>
+            <span style="display:inline-flex;align-items:center;gap:5px;color:#7C3AED;">
+              <span style="width:12px;height:3px;border-radius:3px;background:#7C3AED;display:inline-block;"></span>
+              CrossFit: ${gen.cfCount}
+            </span>
+            <span style="display:inline-flex;align-items:center;gap:5px;color:#1D4ED8;">
+              <span style="width:12px;height:3px;border-radius:3px;background:#1D4ED8;display:inline-block;"></span>
+              Cardio: ${gen.cardioCount}
+            </span>
           </div>
         </section>
 
@@ -198,7 +211,11 @@ export function renderEvolucaoTab(state) {
           </span>
         </div>
         <div class="chart-wrap">
-          ${renderLineChartSVG(stats.weeklyPoints, 'kg')}
+          ${renderLineChartSVG(
+            stats.weeklyPoints,
+            'kg',
+            selectedCat === 'crossfit' ? '#7C3AED' : selectedCat === 'lpo' ? '#D97706' : '#059669'
+          )}
         </div>
       </section>
 

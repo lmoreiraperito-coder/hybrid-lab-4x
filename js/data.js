@@ -799,18 +799,20 @@ export const WORKOUT_TEMPLATES = {
 export const BUILTIN_DOCS = [
   {
     id: 'doc_guia_completo_app',
-    name: '📖 Guia Completo do App & Novidades (v2.1.1)',
+    name: '📖 Guia Completo do App & Novidades (v2.2.0)',
     category: 'Resumo do App',
     isBuiltIn: true,
     sizeLabel: 'Atualizado',
-    addedAt: '2026-12-16',
-    content: `HYBRID LAB • 4X — GUIA COMPLETO & REGRAS ATIVAS (v2.1.1)
+    addedAt: '2026-12-18',
+    content: `HYBRID LAB • 4X — GUIA COMPLETO & REGRAS ATIVAS (v2.2.0)
 
 ========================================
 1. ABA HOJE (SEU TREINO DO DIA)
 ========================================
-• Trocar Treino (🔀): faça C hoje e o app move B automaticamente para o próximo dia da fila, sem duplicar.
-• Ações Rápidas: ⚡ Rápido (só compostos), ⏭️ Adiar, 🔄 Consolidar (Full Body) e 🔄 Trocar dia do CrossFit.
+• Trocar / Antecipar Treino (🔀 / ⏩):
+  - Em dias de força: troque A/B/C e o app remaneja o substituído automaticamente na fila.
+  - No Sábado ou Domingo: antecipe a musculação de segunda-feira para sábado (mantendo o LPO 09h como 2ª sessão!) escolhendo deixar segunda livre ou seguir a fila.
+• Ações Rápidas: ⏭️ Adiar, 🔄 Consolidar (Full Body) e 🔄 Trocar dia do CrossFit. (Modo Rápido removido — use "⏭️ Não fiz" nos exercícios!)
 • Régua de Calendário: arraste para ver 7 dias passados e 14 dias futuros (sincronizado com a data real).
 • Strong Base / Mobilidade (caixa amarela): separada dia por dia (SEG a SEX) via IA, com botões ✓ (feito) e "Não fiz".
 • Cartões de Exercício:
@@ -819,13 +821,16 @@ export const BUILTIN_DOCS = [
   - ⚖ Unidade & Placas: escolha kg, Peso Corporal ou Placas com peso configurável por academia (1,25 kg / 2,5 kg / 5 kg / 7 kg / 7,5 kg / 10 kg ou livre) — o app converte para kg reais nos gráficos!
   - Aquecimento Flexível: escolha 0 (Direto), 1 (Reconh. ~65%) ou 2 (Aq1 ~50% + Aq2 ~75%) + botão ↻ %.
   - ⏭️ Não fiz: pula o exercício sem entrar no gráfico nem no Radar e sem travar os 100%.
+• ＋ Adicionar Exercício (Força): escolha entre exercícios já existentes na sua ficha ou digite um novo — o Padrão de Movimento é detectado automaticamente!
 • Concluir Treino: check-out 100% manual (ou ⌚ Puxar Garmin), Prontidão, PSE e dores articulares. Após concluir, todos os ✓ e cargas ficam salvos e visíveis no dia!
 
 ========================================
 2. OUTRAS ABAS & PAINEL LM (ÍCONE LM ⚙)
 ========================================
 • Fila Flutuante: sequência ABC 5x (SEG–SEX), LPO Fixo (TER 17h + SÁB 09h com calculadora de 60%–95% do PR) e CrossFit paralelo (sem penalizar o Radar).
-• Evolução: visão Geral + Por Exercício (Musculação, LPO e CrossFit entram automaticamente).
+• Evolução:
+  - Geral: gráfico multi-linhas colorido (Verde = Musculação, Âmbar = LPO, Roxo = CrossFit, Azul = Cardio).
+  - Por Exercício: Musculação, LPO e CrossFit entram automaticamente, cada um na sua cor!
 • Radar: teia articular (Lombar, Joelho D, Cotovelo D, Tríceps E, Ombro D) + volume semanal.
 • Acervo:
   - Quadro da Semana (Prints): limpeza automática após 8 dias + ✨ Ler Prints com IA.
@@ -839,10 +844,9 @@ export const BUILTIN_DOCS = [
 ========================================
 3. ÚLTIMAS VERSÕES
 ========================================
+• v2.2.0: Exercícios existentes + Padrão automático em ＋ Força, ⏩ Antecipar Treino (Sáb/Dom), remoção do Modo Rápido e Gráfico de Evolução colorido por modalidade.
 • v2.1.1: Hospedagem definitiva gratuita no GitHub Pages + README e este Guia no Acervo.
-• v2.1.0: Peso por placa configurável, botão "Não fiz" nos exercícios e Strong Base, manutenção dos ✓ após concluir treino e botão "🔀 Trocar Treino".
-• v2.0.3: Leitura Strong Base dia por dia (SEG–SEX).
-• v2.0.2: Suporte a chaves Gemini AQ. + modelo gemini-3.5-flash-lite.`
+• v2.1.0: Peso por placa configurável, botão "Não fiz" nos exercícios e Strong Base, manutenção dos ✓ após concluir treino e botão "🔀 Trocar Treino".`
   },
   {
     id: 'doc_fila_flutuante',

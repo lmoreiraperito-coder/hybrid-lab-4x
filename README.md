@@ -3,7 +3,7 @@
 Aplicativo móvel **PWA (Progressive Web App)** otimizado para iPhone (Safari — Tela de Início), desenvolvido sob medida para treinamento híbrido inteligente (**Musculação 5x ABC em Fila Flutuante + LPO Fixo + CrossFit Paralelo + Strong Base + Garmin/Intervals.icu + Leitor IA Gemini**).
 
 - **Link do App (iPhone / Safari):** https://lmoreiraperito-coder.github.io/hybrid-lab-4x/
-- **Versão Atual:** `v2.1.1`
+- **Versão Atual:** `v2.2.0`
 - **Design System:** Azul Cobalto (`#1D4ED8`), Ice-White (`#F5F7FA`) e Dark Navy (`#0F172A`)
 
 ---
@@ -13,8 +13,7 @@ Aplicativo móvel **PWA (Progressive Web App)** otimizado para iPhone (Safari �
 ### 1. Aba **Hoje**
 - **Topo:** Ícone **`LM (⚙)`** (abre o **Painel LM**), ciclo/semana atual + data/hora real ao vivo, botão **`⌚ Garmin`** (mostra sono e atividades recentes separadas em Força vs. Cardio/Mobilidade) e botão **`🌙 Sono`**.
 - **Ações Rápidas:**
-  - **`🔀 Trocar Treino`:** troca o treino de força do dia (ex.: fazer **Treino C** hoje e passar **Treino B** automaticamente para o próximo dia da fila, sem duplicar).
-  - **`⚡ Rápido`:** filtra apenas os exercícios compostos principais para dias corridos.
+  - **`🔀 Trocar Treino` / `⏩ Antecipar Treino`:** troca o treino do dia (ex.: fazer **Treino C** hoje e passar **Treino B** para o próximo dia) **ou antecipa** a musculação de segunda-feira para **Sábado ou Domingo** (mantendo o LPO das 09h como 2ª sessão no sábado, com opção de deixar segunda livre ou seguir a fila).
   - **`⏭️ Adiar`:** desloca o treino de musculação de hoje para o próximo dia na fila.
   - **`🔄 Consolidar`:** junta em um **Full Body Consolidado** para semanas apertadas.
   - **`🔄 Trocar dia do CrossFit`:** move o CrossFit para outro dia livre sem puxar musculação extra nem penalizar o Radar.
@@ -35,7 +34,7 @@ Aplicativo móvel **PWA (Progressive Web App)** otimizado para iPhone (Safari �
   - **Aquecimento Flexível (`0 | 1 | 2` + `↻ %`):** escolha `0` (Direto p/ válidas), `1` (Reconhecimento ~65%) ou `2` (Aq1 ~50% + Aq2 ~75%).
   - **Botão `⏭️ Não fiz`:** marca qualquer exercício como pulado no dia (fica acinzentado, não entra no gráfico de Evolução nem no Radar e não trava o 100%).
   - **Descanso editável** (apenas referência visual — sem cronômetros automáticos).
-- **Botão `＋ Adicionar Exercício, Cardio, CrossFit ou LPO`:** fica logo após o último exercício do dia.
+- **Botão `＋ Adicionar Exercício, Cardio, CrossFit ou LPO`:** fica logo após o último exercício do dia; na aba **💪 Força**, permite **escolher exercícios já existentes na sua ficha** (ou digitar um novo) com **Padrão de Movimento detectado automaticamente**.
 - **Check-out Manual (`✓ Concluir Treino & Check-out`):**
   - Tempo 100% manual (Horas, Minutos, `±5 min` ou botão **`⌚ Puxar Garmin`**).
   - Termômetro de Prontidão (`🔋 Ótimo`, `⚡ Bom`, `🪫 Desgastado/Plantão`, `🔴 Exausto`), Escala **PSE (1–10)** e **Check-out Articular (0–10)**.
@@ -46,8 +45,8 @@ Aplicativo móvel **PWA (Progressive Web App)** otimizado para iPhone (Safari �
 - Controles de navegação entre semanas (**`◀ Sem. Anterior`**, **`↩ Voltar Sem. 1`**, **`Próx. Sem. ▶`**) com virada automática toda segunda-feira.
 
 ### 3. Aba **Evolução**
-- **Visão `📊 Evolução Geral`:** KPIs do ciclo, curva geral e histórico unificado de Musculação, LPO, CrossFit e Cardio.
-- **Visão `🏋️ Por Exercício`:** seletor agrupado por **Musculação**, **LPO** e **CrossFit** (alimentado automaticamente conforme você registra WODs e LPO), exibindo Recorde (PR), Ganho no Ciclo, 1RM estimada, gráfico de linha e tabela de histórico.
+- **Visão `📊 Evolução Geral`:** KPIs do ciclo, **gráfico multi-linhas colorido por modalidade** (**Verde = Musculação**, **Âmbar = LPO**, **Roxo = CrossFit**, **Azul = Cardio**) e histórico unificado.
+- **Visão `🏋️ Por Exercício`:** seletor agrupado por **Musculação**, **LPO** e **CrossFit** (alimentado automaticamente conforme você registra WODs e LPO), exibindo Recorde (PR), Ganho no Ciclo, 1RM estimada, gráfico colorido na cor da modalidade e tabela de histórico.
 
 ### 4. Aba **Radar**
 - Gráfico teia de **Estresse vs. Recuperação Articular** (*Lombar, Joelho D, Cotovelo D, Tríceps E, Ombro D*).
@@ -102,6 +101,7 @@ Estas regras definem o comportamento do app e devem ser sempre preservadas em fu
 
 ## 📜 Histórico de Versões (Changelog)
 
+- **`v2.2.0` (18/12/2026):** Seletor de **exercícios existentes** + detecção automática do **Padrão de Movimento** em `＋ Força`, opção **`⏩ Antecipar Treino`** (puxando musculação de segunda para Sábado/Domingo mantendo o LPO de sábado), remoção do botão **`⚡ Rápido`** e **gráfico de Evolução colorido com 1 linha por modalidade** (Musculação verde, LPO âmbar, CrossFit roxo, Cardio azul).
 - **`v2.1.1` (16/12/2026):** Migração para **GitHub Pages** (hospedagem 100% gratuita e sem limite de créditos) + criação deste **`README.md`** e do **Guia Completo** dentro da aba Acervo.
 - **`v2.1.0` (16/12/2026):** Peso configurável por placa (`1,25 kg` a `10 kg` ou livre), opção **`⏭️ Não fiz`** nos exercícios e na Strong Base, preservação dos `✓` concluídos após finalizar o treino e botão **`🔀 Trocar Treino`** com remanejamento automático na Fila Flutuante.
 - **`v2.0.3` (14/12/2026):** Leitura da planilha **Strong Base separada dia por dia (`SEG–SEX`)** pela IA.

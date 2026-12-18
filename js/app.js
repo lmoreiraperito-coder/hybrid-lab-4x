@@ -32,6 +32,10 @@ import {
   formatShortDateLabel,
   postponeStrengthDay,
   swapDayStrengthWorkout,
+  findNextUpcomingStrengthDay,
+  anticipateStrengthToDay,
+  getAllKnownExercises,
+  inferMovementPattern,
   moveCrossfitToDay,
   activateTravelMode,
   deactivateTravelMode,
@@ -907,8 +911,31 @@ function openAddExerciseModal(initialMode = null, editCfEntry = null, editLpoEnt
         ` : `
           <div class="stack-md">
             <div>
+              <label class="muted" style="display:block;margin-bottom:4px;font-weight:700;">Escolher exercício já existente (opcional)</label>
+              <select id="new-ex-existing" class="select-field">
+                <option value="">✨ Digitar um exercício novo...</option>
+                ${(() => {
+                  const known = getAllKnownExercises(state);
+                  const byGroup = new Map();
+                  known.forEach((item) => {
+                    if (!byGroup.has(item.groupLabel)) byGroup.set(item.groupLabel, []);
+                    byGroup.get(item.groupLabel).push(item);
+                  });
+                  return Array.from(byGroup.entries())
+                    .map(
+                      ([grp, items]) => `
+                        <optgroup label="${grp}">
+                          ${items.map((it) => `<option value="${it.optionKey}">${it.name} (${it.pattern})</option>`).join('')}
+                        </optgroup>
+                      `
+                    )
+                    .join('');
+                })()}
+              </select>
+            </div>
+            <div>
               <label class="muted" style="display:block;margin-bottom:4px;font-weight:700;">Nome do exercício</label>
-              <input type="text" id="new-ex-name" class="text-field" placeholder="Ex: Desenvolvimento Halteres" />
+              <input type="text" id="new-ex-name" class="text-field" placeholder="Escolha acima ou digite o nome..." />
             </div>
             <div class="kpi-grid-3">
               <div>
@@ -916,8 +943,8 @@ function openAddExerciseModal(initialMode = null, editCfEntry = null, editLpoEnt
                 <input type="number" id="new-ex-sets" class="text-field" value="3" min="1" max="8" />
               </div>
               <div>
-                <label class="muted" style="display:block;margin-bottom:4px;">Carga (kg)</label>
-                <input type="number" id="new-ex-kg" class="text-field" value="20" min="0" step="0.5" />
+                <label class="muted" style="display:block;margin-bottom:4px;" id="new-ex-kg-label">Carga (kg)</label>
+                <input type="number" id="new-ex-kg" class="text-field" placeholder="—" min="0" step="0.5" />
               </div>
               <div>
                 <label class="muted" style="display:block;margin-bottom:4px;">Reps</label>
@@ -925,7 +952,10 @@ function openAddExerciseModal(initialMode = null, editCfEntry = null, editLpoEnt
               </div>
             </div>
             <div>
-              <label class="muted" style="display:block;margin-bottom:4px;font-weight:700;">Padrão de Movimento</label>
+              <div class="row-between" style="margin-bottom:4px;">
+                <label class="muted" style="font-weight:700;">Padrão de Movimento</label>
+                <span id="new-ex-pattern-hint" style="font-size:11px;font-weight:700;color:#1D4ED8;">✨ Direcionado automático</span>
+              </div>
               <select id="new-ex-pattern" class="select-field">
                 <option value="Empurrar">Empurrar</option>
                 <option value="Puxar">Puxar</option>
@@ -1172,34 +1202,105 @@ function openAddExerciseModal(initialMode = null, editCfEntry = null, editLpoEnt
         showToast(editCfEntry ? 'Treino de CrossFit atualizado!' : `CrossFit salvo em ${dayShort}, Diário e Por Exercício!`);
       };
     } else {
+      const knownExercises = getAllKnownExercises(state);
+      let pickedExisting = null;
+      const existingSel = modalRootEl.querySelector('#new-ex-existing');
+      const nameInput = modalRootEl.querySelector('#new-ex-name');
+      const setsInput = modalRootEl.querySelector('#new-ex-sets');
+      const kgInput = modalRootEl.querySelector('#new-ex-kg');
+      const kgLabel = modalRootEl.querySelector('#new-ex-kg-label');
+      const repsInput = modalRootEl.querySelector('#new-ex-reps');
+      const patternSel = modalRootEl.querySelector('#new-ex-pattern');
+      const patternHint = modalRootEl.querySelector('#new-ex-pattern-hint');
+
+      if (existingSel) {
+        existingSel.onchange = () => {
+          const val = existingSel.value;
+          pickedExisting = knownExercises.find((k) => k.optionKey === val) || null;
+          if (pickedExisting) {
+            nameInput.value = pickedExisting.name;
+            setsInput.value = pickedExisting.setsCount || 3;
+            repsInput.value = pickedExisting.targetReps || 10;
+            kgInput.value = pickedExisting.savedWeight !== '' ? pickedExisting.savedWeight : '';
+            if (kgLabel) {
+              kgLabel.textContent = pickedExisting.unit === 'placas'
+                ? `Placas (${formatKg(pickedExisting.plateWeightKg || 5)}kg)`
+                : pickedExisting.unit === 'bw'
+                  ? 'Extra (kg)'
+                  : 'Carga (kg)';
+            }
+            patternSel.value = pickedExisting.pattern;
+            if (patternHint) patternHint.textContent = `✓ ${pickedExisting.pattern} (da ficha)`;
+          } else {
+            if (kgLabel) kgLabel.textContent = 'Carga (kg)';
+            if (patternHint) patternHint.textContent = '✨ Direcionado automático';
+          }
+        };
+      }
+
+      if (nameInput) {
+        nameInput.oninput = () => {
+          if (pickedExisting && nameInput.value.trim() !== pickedExisting.name) {
+            pickedExisting = null;
+            if (existingSel) existingSel.value = '';
+            if (kgLabel) kgLabel.textContent = 'Carga (kg)';
+          }
+          const inferred = inferMovementPattern(nameInput.value);
+          patternSel.value = inferred;
+          if (patternHint) {
+            patternHint.textContent = nameInput.value.trim() ? `✨ Auto: ${inferred}` : '✨ Direcionado automático';
+          }
+        };
+      }
+
       modalRootEl.querySelector('#confirm-add-ex').onclick = async () => {
-        const name = modalRootEl.querySelector('#new-ex-name').value.trim();
+        const name = nameInput.value.trim();
         if (!name) {
-          showToast('Digite o nome do exercício.');
+          showToast('Escolha ou digite o nome do exercício.');
           return;
         }
-        const setsCount = Math.max(1, Math.min(8, Number(modalRootEl.querySelector('#new-ex-sets').value || 3)));
-        const kg = Math.max(0, Number(modalRootEl.querySelector('#new-ex-kg').value || 0));
-        const reps = Math.max(1, Number(modalRootEl.querySelector('#new-ex-reps').value || 10));
-        const pattern = modalRootEl.querySelector('#new-ex-pattern').value;
-        const exId = `custom_${Date.now()}`;
+        const setsCount = Math.max(1, Math.min(8, Number(setsInput.value || 3)));
+        const rawKg = kgInput.value.trim();
+        const kgVal = rawKg === '' ? '' : Math.max(0, Number(rawKg));
+        const reps = Math.max(1, Number(repsInput.value || 10));
+        const pattern = patternSel.value;
 
-        // Use current day's workout draft, or create an EXTRA_STRENGTH draft on Rest days!
-        const targetDraft = existingDraft || getOrCreateWorkoutDraft(state, dayKey, 'EXTRA_STRENGTH');
+        const exId = pickedExisting ? pickedExisting.id : `custom_${Date.now()}`;
+        const unit = pickedExisting ? pickedExisting.unit : (pattern === 'Core' ? 'bw' : 'kg');
+        const plateWeightKg = pickedExisting ? (pickedExisting.plateWeightKg || 5) : 5;
+
+        // Use current day's workout draft, or create an EXTRA_STRENGTH draft on Rest/LPO/CF days!
+        const targetDraft = existingDraft && existingDraft.type !== 'crossfit' && existingDraft.type !== 'lpo'
+          ? existingDraft
+          : getOrCreateWorkoutDraft(state, dayKey, 'EXTRA_STRENGTH');
         if (!targetDraft) return;
+
+        // Ensure custom exercise also appears in Evolution catalog
+        if (!state.exerciseCatalog) state.exerciseCatalog = createDefaultExerciseCatalog();
+        if (!state.exerciseCatalog[exId]) {
+          state.exerciseCatalog[exId] = { name, category: 'strength' };
+        }
 
         targetDraft.exercises.push({
           id: exId,
-          name,
+          name: pickedExisting ? pickedExisting.variations[0] : name,
+          selectedVariationIdx: pickedExisting ? pickedExisting.selectedVariationIdx : 0,
+          variations: pickedExisting ? [...pickedExisting.variations] : [name],
+          unit,
+          plateWeightKg,
+          warmupCount: 0,
+          warmupSets: [],
+          skipped: false,
+          expanded: true,
           pattern,
           compound: true,
-          rest: "1'30\"",
+          rest: pickedExisting ? pickedExisting.rest : "1'30\"",
           targetReps: reps,
-          stepKg: 2.5,
-          note: 'Adicionado manualmente',
+          stepKg: pickedExisting ? pickedExisting.stepKg : 2.5,
+          note: pickedExisting ? 'Adicionado da ficha (extra do dia)' : 'Adicionado manualmente',
           sets: Array.from({ length: setsCount }, (_, i) => ({
             id: i + 1,
-            weight: kg,
+            weight: kgVal,
             reps,
             rir: '2',
             done: false
@@ -1209,7 +1310,7 @@ function openAddExerciseModal(initialMode = null, editCfEntry = null, editLpoEnt
         await persist();
         closeSheet();
         renderMain();
-        showToast(`${name} adicionado em ${dayKey}!`);
+        showToast(`${name} (${pattern}) adicionado em ${dayShort}!`);
       };
     }
   };
@@ -1405,12 +1506,99 @@ document.addEventListener('click', async (event) => {
       const dayLabel = formatShortDateLabel(dayKey);
       const currentPlan = getDayPlan(state, dayKey);
       const currentCode = currentPlan.primary;
+      const isCurrentStrength = STRENGTH_SEQUENCE.includes(currentCode);
       const projected = buildProjectedPlansMap(state, 15);
+      const nextUp = findNextUpcomingStrengthDay(state, dayKey);
+      const nextUpLabel = nextUp ? formatShortDateLabel(nextUp.iso) : 'próximo dia';
       const options = [
         { code: 'TREINO_A', title: 'TREINO A', sub: 'Costas, Bíceps, Trapézio & Core' },
         { code: 'TREINO_B', title: 'TREINO B', sub: 'Peito, Ombro, Tríceps & Core' },
         { code: 'TREINO_C', title: 'TREINO C', sub: 'Perna Completa, Glúteos & Core' }
       ];
+
+      if (!isCurrentStrength) {
+        // Anticipate Mode (Saturday LPO, Sunday REST, or Free Day -> pull upcoming strength workout forward!)
+        let anticipateMode = 'move';
+        const mountAnticipateSheet = () => {
+          openSheet(
+            `⏩ Antecipar Treino (${dayLabel})`,
+            `
+              <div class="stack-md">
+                <div class="info-soft" style="font-size:12px;">
+                  ${currentCode === 'LPO'
+                    ? `<strong>${dayLabel}</strong> tem <strong>LPO Fixo</strong> — ao antecipar a musculação, você mantém as <strong>2 sessões</strong> no dia (Musculação + LPO)!`
+                    : `Antecipe a musculação para <strong>${dayLabel}</strong> (ex.: puxar o treino de <strong>${nextUpLabel}</strong>).`}
+                </div>
+
+                <div>
+                  <label class="muted" style="display:block;margin-bottom:6px;font-weight:700;">O que fazer com ${nextUpLabel}?</label>
+                  <div class="slot-switcher">
+                    <button type="button" class="slot-btn ${anticipateMode === 'move' ? 'active' : ''}" id="ant-mode-move">
+                      🌿 Deixar ${nextUpLabel} livre
+                    </button>
+                    <button type="button" class="slot-btn ${anticipateMode === 'pull_queue' ? 'active' : ''}" id="ant-mode-pull">
+                      ⚡ Seguir fila em ${nextUpLabel}
+                    </button>
+                  </div>
+                </div>
+
+                <div class="stack-sm">
+                  <label class="muted" style="display:block;font-weight:700;">Escolha o treino para fazer em ${dayLabel}:</label>
+                  ${options
+                    .map((opt) => {
+                      const isNextScheduled = nextUp && nextUp.templateId === opt.code;
+                      return `
+                        <button
+                          type="button"
+                          class="btn ${isNextScheduled ? 'btn-soft-cobalt' : 'btn-secondary'} btn-full"
+                          style="justify-content:space-between;text-align:left;padding:12px 14px;"
+                          data-pick-anticipate="${opt.code}"
+                        >
+                          <span style="flex:1;line-height:1.3;">
+                            <strong style="display:block;font-size:13.5px;color:#0F172A;">
+                              ${opt.title}${isNextScheduled ? ` • Próximo (${nextUpLabel})` : ''}
+                            </strong>
+                            <span style="display:block;font-size:11.5px;color:#475569;font-weight:500;">${opt.sub}</span>
+                            <span style="display:block;font-size:11px;color:#1D4ED8;font-weight:700;margin-top:2px;">
+                              ${anticipateMode === 'move'
+                                ? `↪ Puxar para ${dayLabel} e deixar o dia original livre`
+                                : `↪ Fazer em ${dayLabel} e avançar a Fila Flutuante`}
+                            </span>
+                          </span>
+                          <span style="font-weight:800;color:#1D4ED8;">⏩</span>
+                        </button>
+                      `;
+                    })
+                    .join('')}
+                </div>
+              </div>
+            `
+          );
+
+          modalRootEl.querySelector('#ant-mode-move').onclick = () => {
+            anticipateMode = 'move';
+            mountAnticipateSheet();
+          };
+          modalRootEl.querySelector('#ant-mode-pull').onclick = () => {
+            anticipateMode = 'pull_queue';
+            mountAnticipateSheet();
+          };
+          modalRootEl.querySelectorAll('[data-pick-anticipate]').forEach((btn) => {
+            btn.onclick = async () => {
+              const picked = btn.dataset.pickAnticipate;
+              const res = anticipateStrengthToDay(state, dayKey, picked, anticipateMode);
+              state.selectedSlot = 'primary';
+              await persist();
+              closeSheet();
+              renderAll();
+              showToast(res.message, 4200);
+            };
+          });
+        };
+
+        mountAnticipateSheet();
+        break;
+      }
 
       const findSwapTargetLabel = (targetCode) => {
         if (!STRENGTH_SEQUENCE.includes(currentCode) || currentCode === targetCode) return '';

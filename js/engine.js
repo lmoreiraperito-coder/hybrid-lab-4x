@@ -106,6 +106,8 @@ export function syncCalendarAndMigrate(state, now = new Date()) {
 
   // Always enforce open LPO & CrossFit screens + LPO schedule rules (TER 17h + morning strength, SAB 09h)
   state.queue.lpoSchedule = { TER: '17h', SAB: '09h' };
+  // Quick Mode retired (user prefers per-exercise "Não fiz" button)
+  state.queue.quickMode = false;
   if (state.templates?.LPO) {
     state.templates.LPO.name = 'LPO • TÉCNICA & POTÊNCIA';
     state.templates.LPO.goal = 'Dia aberto de LPO — consulte seus PRs com tabela de %, prints da semana e registre o treino realizado';
@@ -780,6 +782,194 @@ export function postponeStrengthDay(state, dateISO) {
 }
 
 /**
+ * Infers the movement pattern automatically from an exercise name (Portuguese).
+ */
+export function inferMovementPattern(name = '') {
+  const n = String(name || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  if (!n) return 'Acessórios';
+  if (/abdom|prancha|plank|pallof|hollow|bird\s*dog|supra|infra|core|roda/.test(n)) return 'Core';
+  if (/stiff|rdl|terra|flexora|pelvic|hip\s*thrust|gluteo|abduc|aduc|bom\s*dia|posterior/.test(n)) return 'Posterior';
+  if (/agach|leg\s*press|extensor|hack|afundo|bulgaro|passada|panturrilha|gemeos|quadriceps/.test(n)) return 'Quadríceps';
+  if (/puxad|remad|barra\s*fixa|pullover|encolhimento|trapezio|crucifixo\s*invert|face\s*pull|rosca|biceps|punho|antebraco|dorsal/.test(n)) return 'Puxar';
+  if (/supino|crucifixo|crossover|desenvolvimento|arnold|elevac.*lateral|paralel|dip|flexao|triceps|pulley|testa|frances|ombro|peito/.test(n)) return 'Empurrar';
+  return 'Acessórios';
+}
+
+/**
+ * Collects all known exercises (primary + variations) from the athlete's templates and catalog
+ * so the "+ Exercício" modal lets the user pick an existing exercise with auto-detected pattern & memory.
+ */
+export function getAllKnownExercises(state) {
+  const seen = new Set();
+  const list = [];
+  const groups = [
+    { tplId: 'TREINO_A', groupLabel: 'Treino A • Costas, Bíceps & Trapézio' },
+    { tplId: 'TREINO_B', groupLabel: 'Treino B • Peito, Ombro & Tríceps' },
+    { tplId: 'TREINO_C', groupLabel: 'Treino C • Perna & Glúteo' }
+  ];
+
+  groups.forEach(({ tplId, groupLabel }) => {
+    const tpl = state?.templates?.[tplId] || WORKOUT_TEMPLATES[tplId];
+    (tpl?.exercises || []).forEach((ex) => {
+      const vars = Array.isArray(ex.variations) && ex.variations.length > 0 ? ex.variations : [ex.name];
+      vars.forEach((vName, vIdx) => {
+        const key = `${ex.id}__v${vIdx}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        const mem = state?.variationMemory?.[key];
+        const savedW = Array.isArray(mem?.weights)
+          ? mem.weights.find((w) => w !== '' && w !== null && Number(w) > 0) ?? ''
+          : '';
+        list.push({
+          optionKey: key,
+          id: ex.id,
+          selectedVariationIdx: vIdx,
+          variations: vars,
+          name: vName,
+          pattern: ex.pattern || inferMovementPattern(vName),
+          unit: mem?.unit || ex.unit || 'kg',
+          plateWeightKg: mem?.plateWeightKg || ex.plateWeightKg || 5,
+          targetReps: ex.targetReps || 10,
+          setsCount: ex.sets?.length || 3,
+          stepKg: ex.stepKg || 2.5,
+          rest: ex.rest || "1'30\"",
+          savedWeight: savedW,
+          groupLabel
+        });
+      });
+    });
+  });
+
+  // Also include any previously added custom strength exercises from exerciseCatalog
+  Object.entries(state?.exerciseCatalog || {}).forEach(([id, meta]) => {
+    if (meta?.category !== 'strength') return;
+    if (list.some((item) => item.id === id)) return;
+    list.push({
+      optionKey: `${id}__v0`,
+      id,
+      selectedVariationIdx: 0,
+      variations: [meta.name],
+      name: meta.name,
+      pattern: inferMovementPattern(meta.name),
+      unit: 'kg',
+      plateWeightKg: 5,
+      targetReps: 10,
+      setsCount: 3,
+      stepKg: 2.5,
+      rest: "1'30\"",
+      savedWeight: '',
+      groupLabel: 'Outros Exercícios Registrados'
+    });
+  });
+
+  return list;
+}
+
+/**
+ * Finds the next upcoming non-done strength day strictly after `fromDateISO`.
+ */
+export function findNextUpcomingStrengthDay(state, fromDateISO) {
+  const projected = buildProjectedPlansMap(state, 15);
+  for (let offset = 1; offset <= 14; offset++) {
+    const iso = addDaysISO(fromDateISO, offset);
+    const plan = projected[iso] || state.queue.datePlans?.[iso];
+    if (plan && STRENGTH_SEQUENCE.includes(plan.primary) && plan.status !== 'done') {
+      return { iso, templateId: plan.primary, plan };
+    }
+  }
+  return null;
+}
+
+/**
+ * Anticipates an upcoming strength workout onto `targetDayKey` (e.g. pulling Monday's strength to Saturday or Sunday).
+ * - mode === 'move': moves Monday's workout to targetDayKey and leaves Monday as REST/free.
+ * - mode === 'pull_queue': schedules that workout on targetDayKey and keeps Monday rolling to the next workout in queue.
+ * Preserves any existing LPO or CrossFit session on targetDayKey as secondary!
+ */
+export function anticipateStrengthToDay(state, targetDayKey, targetTemplateId = null, mode = 'move') {
+  if (!state.queue.datePlans) state.queue.datePlans = {};
+  const nextUp = findNextUpcomingStrengthDay(state, targetDayKey);
+  const chosenTemplate = targetTemplateId && STRENGTH_SEQUENCE.includes(targetTemplateId)
+    ? targetTemplateId
+    : (nextUp ? nextUp.templateId : STRENGTH_SEQUENCE[state.queue.nextStrengthIndex % STRENGTH_SEQUENCE.length]);
+
+  const currentPlan = structuredClone(getDayPlan(state, targetDayKey));
+  const targetLabel = formatShortDateLabel(targetDayKey);
+  const codeLabel = chosenTemplate.replace('_', ' ');
+
+  // Preserve Saturday LPO or CrossFit on targetDayKey as secondary session
+  let secondary = currentPlan.secondary || null;
+  let secondaryStatus = currentPlan.secondaryStatus || 'planned';
+  if (currentPlan.primary === 'LPO') {
+    secondary = 'LPO';
+    secondaryStatus = currentPlan.status === 'done' ? 'done' : 'planned';
+  } else if (currentPlan.primary === 'CROSSFIT') {
+    secondary = 'CROSSFIT';
+    secondaryStatus = currentPlan.status === 'done' ? 'done' : 'planned';
+  }
+
+  const fromLabel = nextUp ? formatShortDateLabel(nextUp.iso) : '';
+  const baseNote = mode === 'move' && fromLabel
+    ? `${codeLabel} antecipado de ${fromLabel}`
+    : `${codeLabel} antecipado (fila contínua)`;
+
+  const newPlan = {
+    primary: chosenTemplate,
+    status: 'planned',
+    note: secondary === 'LPO'
+      ? `${baseNote} + LPO Fixo ${getLpoTimeForDay(targetDayKey)}`
+      : secondary === 'CROSSFIT'
+        ? `${baseNote} + CrossFit Paralelo`
+        : baseNote
+  };
+  if (secondary) {
+    newPlan.secondary = secondary;
+    newPlan.secondaryStatus = secondaryStatus;
+  }
+  state.queue.datePlans[targetDayKey] = newPlan;
+
+  if (mode === 'move' && nextUp) {
+    // Find the day holding chosenTemplate (prefer exact match if user picked a different one)
+    const projected = buildProjectedPlansMap(state, 15);
+    let sourceISO = nextUp.iso;
+    if (nextUp.templateId !== chosenTemplate) {
+      for (let offset = 1; offset <= 14; offset++) {
+        const iso = addDaysISO(targetDayKey, offset);
+        const p = projected[iso] || state.queue.datePlans?.[iso];
+        if (p && p.primary === chosenTemplate && p.status !== 'done') {
+          sourceISO = iso;
+          break;
+        }
+      }
+    }
+    const srcPlan = structuredClone(projected[sourceISO] || getDayPlan(state, sourceISO));
+    const srcUpdated = {
+      primary: 'REST',
+      status: 'planned',
+      note: `Dia livre (${codeLabel} antecipado para ${targetLabel})`
+    };
+    if (srcPlan.secondary) {
+      srcUpdated.primary = srcPlan.secondary;
+      srcUpdated.status = srcPlan.secondaryStatus || 'planned';
+      srcUpdated.note = `${srcPlan.secondary} (musculação antecipada para ${targetLabel})`;
+    }
+    state.queue.datePlans[sourceISO] = srcUpdated;
+    return {
+      ok: true,
+      message: `${codeLabel} antecipado para ${targetLabel}! ${formatShortDateLabel(sourceISO)} ficou livre.`
+    };
+  }
+
+  return {
+    ok: true,
+    message: `${codeLabel} antecipado para ${targetLabel}! A fila dos próximos dias segue normalmente.`
+  };
+}
+
+/**
  * Swaps the strength workout on `dayKey` (e.g. doing TREINO_C today instead of TREINO_B),
  * automatically placing the displaced workout onto the upcoming day that previously held `targetTemplateId`
  * so the Floating Queue stays balanced without duplicates.
@@ -1380,36 +1570,68 @@ export function getGeneralEvolutionAnalytics(state) {
     ? Math.round((pseValues.reduce((a, b) => a + b, 0) / pseValues.length) * 10) / 10
     : null;
 
-  // Weekly count of sessions (Sem. 1 -> Sem. 6/8)
-  const weekCounts = new Map();
+  // Weekly count of sessions separated by modality (each gets its own colored line!)
+  const weekTotals = new Map();
+  const weekStrength = new Map();
+  const weekLpo = new Map();
+  const weekCf = new Map();
+  const weekCardio = new Map();
+
   unifiedRecords.forEach((rec) => {
     const wk = rec.week || 1;
-    weekCounts.set(wk, (weekCounts.get(wk) || 0) + 1);
+    weekTotals.set(wk, (weekTotals.get(wk) || 0) + 1);
+    if (rec.category === 'strength') weekStrength.set(wk, (weekStrength.get(wk) || 0) + 1);
+    else if (rec.category === 'lpo') weekLpo.set(wk, (weekLpo.get(wk) || 0) + 1);
+    else if (rec.category === 'crossfit') weekCf.set(wk, (weekCf.get(wk) || 0) + 1);
+    else if (rec.category === 'cardio') weekCardio.set(wk, (weekCardio.get(wk) || 0) + 1);
   });
 
-  const maxWeek = Math.max(6, state.athlete.week || 1, ...Array.from(weekCounts.keys()));
+  const maxWeek = Math.max(6, state.athlete.week || 1, ...Array.from(weekTotals.keys()));
+  const weekLabels = [];
   const weeklyPoints = [];
+  const buildSeriesPoints = (mapRef) => {
+    const arr = [];
+    for (let w = 1; w <= maxWeek; w++) {
+      arr.push({ label: `Sem. ${w}`, week: w, value: mapRef.has(w) ? mapRef.get(w) : null });
+    }
+    return arr;
+  };
+
   for (let w = 1; w <= maxWeek; w++) {
+    weekLabels.push(`Sem. ${w}`);
     weeklyPoints.push({
       label: `Sem. ${w}`,
       week: w,
-      value: weekCounts.has(w) ? weekCounts.get(w) : null
+      value: weekTotals.has(w) ? weekTotals.get(w) : null
     });
   }
+
+  const modalitySeries = [
+    { key: 'strength', label: 'Musculação', color: '#059669', points: buildSeriesPoints(weekStrength) },
+    { key: 'lpo', label: 'LPO', color: '#D97706', points: buildSeriesPoints(weekLpo) },
+    { key: 'crossfit', label: 'CrossFit', color: '#7C3AED', points: buildSeriesPoints(weekCf) },
+    { key: 'cardio', label: 'Cardio', color: '#1D4ED8', points: buildSeriesPoints(weekCardio) }
+  ];
 
   const totalHoursText = totalMinutes >= 60
     ? `${Math.floor(totalMinutes / 60)}h${String(totalMinutes % 60).padStart(2, '0')}`
     : `${totalMinutes} min`;
+
+  const pureStrengthCount = strengthEntries.filter((e) => e.category === 'strength').length;
+  const pureLpoCount = lpoEntries.length + strengthEntries.filter((e) => e.category === 'lpo').length;
 
   return {
     totalWorkouts,
     totalMinutes,
     totalHoursText,
     avgPse,
-    strengthCount: strengthEntries.length + lpoEntries.length,
+    strengthCount: pureStrengthCount,
+    lpoCount: pureLpoCount,
     cfCount: cfEntries.length,
     cardioCount: cardioEntries.length,
+    weekLabels,
     weeklyPoints,
+    modalitySeries,
     unifiedRecords
   };
 }
