@@ -3,8 +3,8 @@
 Aplicativo móvel **PWA (Progressive Web App)** otimizado para iPhone (Safari — Tela de Início), desenvolvido sob medida para treinamento híbrido inteligente (**Musculação 5x ABC em Fila Flutuante + LPO Fixo + CrossFit Paralelo + Strong Base + Garmin/Intervals.icu + Leitor IA Gemini**).
 
 - **Link do App (iPhone / Safari):** https://lmoreiraperito-coder.github.io/hybrid-lab-4x/
-- **Versão Atual:** `v2.2.0`
-- **Design System:** Azul Cobalto (`#1D4ED8`), Ice-White (`#F5F7FA`) e Dark Navy (`#0F172A`)
+- **Versão Atual:** `v3.0.0`
+- **Design System:** Apple Clean Light (`#F4F6FA`), Cartões Brancos, Azul Cobalto (`#1D4ED8`) e Barra Flutuante 3 Abas (`Hoje | Radar | Acervo`)
 
 ---
 
@@ -101,6 +101,7 @@ Estas regras definem o comportamento do app e devem ser sempre preservadas em fu
 
 ## 📜 Histórico de Versões (Changelog)
 
+- **`v3.0.0` (28/12/2026):** Redesign **Apple Clean Light** (topo claro, pílula flutuante 3 abas `Hoje | Radar | Acervo`, cards **`⌚ Garmin • Sincronizado`** na tela Hoje, **Calendário Mensal com bolinhas coloridas** + **Volume & PSE** em Radar); correção definitiva do bug ao adicionar exercícios (ID único + botão `🗑️ Excluir` + **Autocomplete ao vivo**); separação de todos os `"ou"` (incluindo **Supino Inclinado Barra Livre vs. Smith**); **`✏️ Renomear`** e **`＋ Criar variação`**; **RIR `0` (falha)**; **2 slots de carga `⚡ Uni + Bilat`**; **Exercícios Conjugados (`🔗 Bi-set`)**; **Técnicas Especiais** (*Iso Regressiva 5-4-3-2-1* no Crucifixo Invertido); **Consolidar escolhendo os 2 treinos** (`A+B`, `A+C`, `B+C`); **Strong Base / CrossFit / LPO fixos por data/semana** + seletor de **Strong Base pendente no Sáb/Dom**; seta **`⏪ Antecipar`** invertida; **Evolução por `Dia | Semana | Mês`**; **Diário de CrossFit recolhível** e unidade limpa somente em **`kg` / Peso Corporal**.
 - **`v2.2.0` (18/12/2026):** Seletor de **exercícios existentes** + detecção automática do **Padrão de Movimento** em `＋ Força`, opção **`⏩ Antecipar Treino`** (puxando musculação de segunda para Sábado/Domingo mantendo o LPO de sábado), remoção do botão **`⚡ Rápido`** e **gráfico de Evolução colorido com 1 linha por modalidade** (Musculação verde, LPO âmbar, CrossFit roxo, Cardio azul).
 - **`v2.1.1` (16/12/2026):** Migração para **GitHub Pages** (hospedagem 100% gratuita e sem limite de créditos) + criação deste **`README.md`** e do **Guia Completo** dentro da aba Acervo.
 - **`v2.1.0` (16/12/2026):** Peso configurável por placa (`1,25 kg` a `10 kg` ou livre), opção **`⏭️ Não fiz`** nos exercícios e na Strong Base, preservação dos `✓` concluídos após finalizar o treino e botão **`🔀 Trocar Treino`** com remanejamento automático na Fila Flutuante.

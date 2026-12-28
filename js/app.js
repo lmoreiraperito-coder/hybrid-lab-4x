@@ -4,6 +4,7 @@ import {
   JOINT_LIST,
   READINESS_OPTIONS,
   BUILTIN_DOCS,
+  TECHNIQUE_PRESETS,
   STRENGTH_SEQUENCE,
   createFreshWeekPlan,
   createEmptyExerciseHistory,
@@ -43,6 +44,11 @@ import {
   registerCrossfitInExerciseHistory,
   registerLpoInExerciseHistory,
   switchExerciseVariation,
+  renameExerciseVariation,
+  addExerciseVariation,
+  toggleConjugateWithNext,
+  buildConsolidatedFromPair,
+  getPendingStrongBaseDays,
   saveExerciseVariationMemory,
   buildWarmupSetsForExercise,
   getEffectiveWeightKg,
@@ -102,25 +108,40 @@ function renderHeader() {
   const { athlete, travelMode, activeTab } = state;
   const liveClock = formatLiveDateTime(new Date());
   const isPainelOpen = activeTab === 'painel';
+
+  const headerTitleHtml = activeTab === 'radar'
+    ? 'Radar & Performance'
+    : activeTab === 'acervo'
+      ? 'Acervo & Autonomia'
+      : activeTab === 'fila'
+        ? 'Fila Flutuante'
+        : activeTab === 'painel'
+          ? 'Painel LM'
+          : 'Hybrid Lab <span class="dot">•</span> 4x';
+
   headerEl.innerHTML = `
     <div class="header-row">
       <div class="brand-group">
         <button type="button" class="avatar-lm ${isPainelOpen ? 'active' : ''}" data-action="toggle-painel-lm" title="Abrir Painel LM & Configurações" aria-label="Abrir Painel LM e Configurações">
-          <img src="./icons/apple-touch-icon.png" alt="LM" onerror="this.remove();this.parentNode.textContent='LM';" />
+          <span>LM</span>
           <span class="avatar-cog" aria-hidden="true">⚙</span>
         </button>
         <div class="brand-meta">
-          <div class="brand-title">Hybrid Lab <span class="dot">•</span> 4x</div>
-          <div class="brand-subtitle">Ciclo ${athlete.cycle} • Sem. ${athlete.week}/${athlete.totalWeeks} • <span id="live-clock-text">${liveClock}</span></div>
+          <div class="brand-title">${headerTitleHtml}</div>
+          <div class="brand-subtitle">
+            <span class="cycle-pill-badge">Ciclo ${athlete.cycle} • Sem. ${athlete.week}/${athlete.totalWeeks}</span>
+            <span id="live-clock-text">${liveClock}</span>
+          </div>
         </div>
       </div>
       <div class="header-pills">
-        <button type="button" class="sleep-pill" data-action="open-garmin-sheet" title="Abrir tela do Garmin (Força & Cardio/Mobilidade)">
-          ⌚ <span>${state.integrations?.garminViaIntervals ? 'On' : 'Garmin'}</span>
-        </button>
-        <button type="button" class="sleep-pill" data-action="edit-sleep" title="Editar status de sono">
-          🌙 <span>${athlete.sleepText}</span>
-        </button>
+        ${activeTab === 'fila' ? `
+          <button type="button" class="sleep-pill" data-action="goto-tab" data-tab="hoje">← Hoje</button>
+        ` : `
+          <button type="button" class="sleep-pill" data-action="open-app-guide" title="Abrir Guia Completo do App">
+            ℹ️
+          </button>
+        `}
       </div>
     </div>
     ${travelMode.active ? `
@@ -137,22 +158,12 @@ function renderTabBar() {
     {
       id: 'hoje',
       label: 'Hoje',
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>'
-    },
-    {
-      id: 'fila',
-      label: 'Fila',
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="3.5" cy="6" r="1.2" fill="currentColor"/><circle cx="3.5" cy="12" r="1.2" fill="currentColor"/><circle cx="3.5" cy="18" r="1.2" fill="currentColor"/></svg>'
-    },
-    {
-      id: 'evolucao',
-      label: 'Evolução',
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>'
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11"/></svg>'
     },
     {
       id: 'radar',
       label: 'Radar',
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 21 8.5 17.5 19.5 6.5 19.5 3 8.5 12 2"/><circle cx="12" cy="12" r="2.2"/></svg>'
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>'
     },
     {
       id: 'acervo',
@@ -161,10 +172,11 @@ function renderTabBar() {
     }
   ];
 
+  const visualActive = state.activeTab === 'fila' ? 'hoje' : state.activeTab === 'evolucao' ? 'radar' : state.activeTab;
   tabbarEl.innerHTML = tabs
     .map(
       (t) => `
-        <button type="button" class="tab-btn ${state.activeTab === t.id ? 'active' : ''}" data-action="goto-tab" data-tab="${t.id}" aria-current="${state.activeTab === t.id ? 'page' : 'false'}">
+        <button type="button" class="tab-btn ${visualActive === t.id ? 'active' : ''}" data-action="goto-tab" data-tab="${t.id}" aria-current="${visualActive === t.id ? 'page' : 'false'}">
           ${t.icon}
           <span>${t.label}</span>
         </button>
@@ -911,9 +923,14 @@ function openAddExerciseModal(initialMode = null, editCfEntry = null, editLpoEnt
         ` : `
           <div class="stack-md">
             <div>
-              <label class="muted" style="display:block;margin-bottom:4px;font-weight:700;">Escolher exercício já existente (opcional)</label>
+              <label class="muted" style="display:block;margin-bottom:4px;font-weight:700;">Buscar ou digitar nome do exercício</label>
+              <input type="text" id="new-ex-name" class="text-field" placeholder="Digite (ex: Supino, Remada, Flexora)..." autocomplete="off" />
+              <div id="new-ex-autocomplete" class="autocomplete-list" style="display:none;"></div>
+            </div>
+            <div>
+              <label class="muted" style="display:block;margin-bottom:4px;font-weight:700;">Ou selecione direto da ficha</label>
               <select id="new-ex-existing" class="select-field">
-                <option value="">✨ Digitar um exercício novo...</option>
+                <option value="">✨ Exercício novo ou buscar acima...</option>
                 ${(() => {
                   const known = getAllKnownExercises(state);
                   const byGroup = new Map();
@@ -933,17 +950,13 @@ function openAddExerciseModal(initialMode = null, editCfEntry = null, editLpoEnt
                 })()}
               </select>
             </div>
-            <div>
-              <label class="muted" style="display:block;margin-bottom:4px;font-weight:700;">Nome do exercício</label>
-              <input type="text" id="new-ex-name" class="text-field" placeholder="Escolha acima ou digite o nome..." />
-            </div>
             <div class="kpi-grid-3">
               <div>
                 <label class="muted" style="display:block;margin-bottom:4px;">Séries</label>
                 <input type="number" id="new-ex-sets" class="text-field" value="3" min="1" max="8" />
               </div>
               <div>
-                <label class="muted" style="display:block;margin-bottom:4px;" id="new-ex-kg-label">Carga (kg)</label>
+                <label class="muted" style="display:block;margin-bottom:4px;">Carga (kg)</label>
                 <input type="number" id="new-ex-kg" class="text-field" placeholder="—" min="0" step="0.5" />
               </div>
               <div>
@@ -1206,33 +1219,33 @@ function openAddExerciseModal(initialMode = null, editCfEntry = null, editLpoEnt
       let pickedExisting = null;
       const existingSel = modalRootEl.querySelector('#new-ex-existing');
       const nameInput = modalRootEl.querySelector('#new-ex-name');
+      const autoBox = modalRootEl.querySelector('#new-ex-autocomplete');
       const setsInput = modalRootEl.querySelector('#new-ex-sets');
       const kgInput = modalRootEl.querySelector('#new-ex-kg');
-      const kgLabel = modalRootEl.querySelector('#new-ex-kg-label');
       const repsInput = modalRootEl.querySelector('#new-ex-reps');
       const patternSel = modalRootEl.querySelector('#new-ex-pattern');
       const patternHint = modalRootEl.querySelector('#new-ex-pattern-hint');
 
+      const applyPickedKnown = (item) => {
+        pickedExisting = item;
+        nameInput.value = item.name;
+        if (existingSel) existingSel.value = item.optionKey;
+        setsInput.value = item.setsCount || 3;
+        repsInput.value = item.targetReps || 10;
+        kgInput.value = item.savedWeight !== '' ? item.savedWeight : '';
+        patternSel.value = item.pattern;
+        if (patternHint) patternHint.textContent = `✓ ${item.pattern} (da ficha)`;
+        if (autoBox) autoBox.style.display = 'none';
+      };
+
       if (existingSel) {
         existingSel.onchange = () => {
           const val = existingSel.value;
-          pickedExisting = knownExercises.find((k) => k.optionKey === val) || null;
-          if (pickedExisting) {
-            nameInput.value = pickedExisting.name;
-            setsInput.value = pickedExisting.setsCount || 3;
-            repsInput.value = pickedExisting.targetReps || 10;
-            kgInput.value = pickedExisting.savedWeight !== '' ? pickedExisting.savedWeight : '';
-            if (kgLabel) {
-              kgLabel.textContent = pickedExisting.unit === 'placas'
-                ? `Placas (${formatKg(pickedExisting.plateWeightKg || 5)}kg)`
-                : pickedExisting.unit === 'bw'
-                  ? 'Extra (kg)'
-                  : 'Carga (kg)';
-            }
-            patternSel.value = pickedExisting.pattern;
-            if (patternHint) patternHint.textContent = `✓ ${pickedExisting.pattern} (da ficha)`;
+          const found = knownExercises.find((k) => k.optionKey === val) || null;
+          if (found) {
+            applyPickedKnown(found);
           } else {
-            if (kgLabel) kgLabel.textContent = 'Carga (kg)';
+            pickedExisting = null;
             if (patternHint) patternHint.textContent = '✨ Direcionado automático';
           }
         };
@@ -1240,15 +1253,48 @@ function openAddExerciseModal(initialMode = null, editCfEntry = null, editLpoEnt
 
       if (nameInput) {
         nameInput.oninput = () => {
-          if (pickedExisting && nameInput.value.trim() !== pickedExisting.name) {
+          const q = nameInput.value.trim();
+          if (pickedExisting && q !== pickedExisting.name) {
             pickedExisting = null;
             if (existingSel) existingSel.value = '';
-            if (kgLabel) kgLabel.textContent = 'Carga (kg)';
           }
-          const inferred = inferMovementPattern(nameInput.value);
+          const inferred = inferMovementPattern(q);
           patternSel.value = inferred;
           if (patternHint) {
-            patternHint.textContent = nameInput.value.trim() ? `✨ Auto: ${inferred}` : '✨ Direcionado automático';
+            patternHint.textContent = q ? `✨ Auto: ${inferred}` : '✨ Direcionado automático';
+          }
+
+          if (autoBox) {
+            if (q.length < 2) {
+              autoBox.style.display = 'none';
+              autoBox.innerHTML = '';
+            } else {
+              const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+              const nq = norm(q);
+              const matches = knownExercises.filter((k) => norm(k.name).includes(nq)).slice(0, 8);
+              if (matches.length === 0) {
+                autoBox.style.display = 'none';
+                autoBox.innerHTML = '';
+              } else {
+                autoBox.style.display = 'block';
+                autoBox.innerHTML = matches
+                  .map(
+                    (m) => `
+                      <button type="button" class="autocomplete-item" data-ac-key="${m.optionKey}">
+                        <span>${m.name}</span>
+                        <span class="badge badge-slate" style="font-size:10px;padding:2px 6px;">${m.pattern}</span>
+                      </button>
+                    `
+                  )
+                  .join('');
+                autoBox.querySelectorAll('[data-ac-key]').forEach((b) => {
+                  b.onclick = () => {
+                    const hit = knownExercises.find((x) => x.optionKey === b.dataset.acKey);
+                    if (hit) applyPickedKnown(hit);
+                  };
+                });
+              }
+            }
           }
         };
       }
@@ -1265,29 +1311,31 @@ function openAddExerciseModal(initialMode = null, editCfEntry = null, editLpoEnt
         const reps = Math.max(1, Number(repsInput.value || 10));
         const pattern = patternSel.value;
 
-        const exId = pickedExisting ? pickedExisting.id : `custom_${Date.now()}`;
-        const unit = pickedExisting ? pickedExisting.unit : (pattern === 'Core' ? 'bw' : 'kg');
-        const plateWeightKg = pickedExisting ? (pickedExisting.plateWeightKg || 5) : 5;
+        const catalogId = pickedExisting ? pickedExisting.id : `custom_${Date.now()}`;
+        // ALWAYS generate a unique instance ID so adding an existing exercise NEVER collides with already-checked cards!
+        const uniqueInstanceId = `${catalogId}__inst_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+        const unit = pickedExisting && pickedExisting.unit === 'bw' ? 'bw' : (pattern === 'Core' && rawKg === '' ? 'bw' : 'kg');
 
-        // Use current day's workout draft, or create an EXTRA_STRENGTH draft on Rest/LPO/CF days!
         const targetDraft = existingDraft && existingDraft.type !== 'crossfit' && existingDraft.type !== 'lpo'
           ? existingDraft
           : getOrCreateWorkoutDraft(state, dayKey, 'EXTRA_STRENGTH');
         if (!targetDraft) return;
 
-        // Ensure custom exercise also appears in Evolution catalog
         if (!state.exerciseCatalog) state.exerciseCatalog = createDefaultExerciseCatalog();
-        if (!state.exerciseCatalog[exId]) {
-          state.exerciseCatalog[exId] = { name, category: 'strength' };
+        if (!state.exerciseCatalog[catalogId]) {
+          state.exerciseCatalog[catalogId] = { name, category: 'strength' };
         }
 
         targetDraft.exercises.push({
-          id: exId,
+          id: uniqueInstanceId,
+          catalogId,
+          isAddedExtra: true,
           name: pickedExisting ? pickedExisting.variations[0] : name,
           selectedVariationIdx: pickedExisting ? pickedExisting.selectedVariationIdx : 0,
           variations: pickedExisting ? [...pickedExisting.variations] : [name],
           unit,
-          plateWeightKg,
+          dualLoad: false,
+          technique: '',
           warmupCount: 0,
           warmupSets: [],
           skipped: false,
@@ -1301,6 +1349,7 @@ function openAddExerciseModal(initialMode = null, editCfEntry = null, editLpoEnt
           sets: Array.from({ length: setsCount }, (_, i) => ({
             id: i + 1,
             weight: kgVal,
+            weight2: '',
             reps,
             rir: '2',
             done: false
@@ -1501,6 +1550,95 @@ document.addEventListener('click', async (event) => {
       break;
     }
 
+    case 'open-fila-view': {
+      state.activeTab = 'fila';
+      await persist();
+      renderAll();
+      break;
+    }
+
+    case 'open-garmin-modal': {
+      const btn = document.createElement('button');
+      btn.dataset.action = 'open-garmin-sheet';
+      document.body.appendChild(btn);
+      btn.click();
+      btn.remove();
+      break;
+    }
+
+    case 'open-app-guide': {
+      const doc = BUILTIN_DOCS[0];
+      if (doc) {
+        openSheet(
+          doc.name,
+          `<pre style="white-space:pre-wrap;font-family:inherit;font-size:12.5px;line-height:1.5;color:#1E293B;background:#FFFFFF;padding:14px;border-radius:14px;border:1px solid #E2E8F0;margin:0;">${doc.content}</pre>`
+        );
+      }
+      break;
+    }
+
+    case 'open-consolidate-picker': {
+      const dayKey = state.selectedDayKey;
+      const dayLabel = formatShortDateLabel(dayKey);
+      const pairs = [
+        { c1: 'TREINO_A', c2: 'TREINO_B', title: 'Treino A + Treino B', sub: 'Costas/Bíceps + Peito/Ombro/Tríceps (Upper Completo)' },
+        { c1: 'TREINO_A', c2: 'TREINO_C', title: 'Treino A + Treino C', sub: 'Costas/Bíceps + Pernas Completo' },
+        { c1: 'TREINO_B', c2: 'TREINO_C', title: 'Treino B + Treino C', sub: 'Peito/Ombro/Tríceps + Pernas Completo' }
+      ];
+      const curPair = state.consolidatedPair || ['TREINO_A', 'TREINO_B'];
+
+      openSheet(
+        `🔄 Consolidar Treinos (${dayLabel})`,
+        `
+          <div class="stack-sm">
+            <p class="card-sub" style="margin-bottom:4px;">Escolha exatamente quais <strong>2 treinos</strong> deseja fundir hoje:</p>
+            ${pairs
+              .map((p) => {
+                const isCur = state.queue.consolidateMode && curPair[0] === p.c1 && curPair[1] === p.c2;
+                return `
+                  <button type="button" class="btn ${isCur ? 'btn-soft-cobalt' : 'btn-secondary'} btn-full" style="justify-content:space-between;text-align:left;padding:12px 14px;" data-pick-consolidate="${p.c1}__${p.c2}">
+                    <span style="flex:1;line-height:1.3;">
+                      <strong style="display:block;font-size:13.5px;color:#0F172A;">${p.title}</strong>
+                      <span style="display:block;font-size:11.5px;color:#475569;font-weight:500;">${p.sub}</span>
+                    </span>
+                    <span style="font-weight:800;color:#1D4ED8;">${isCur ? '✓' : '→'}</span>
+                  </button>
+                `;
+              })
+              .join('')}
+            ${state.queue.consolidateMode ? `
+              <button type="button" class="btn btn-sm btn-secondary btn-full" id="disable-consolidate-btn" style="margin-top:6px;color:#EF4444;">
+                ✕ Desativar Consolidação (voltar ao treino normal)
+              </button>
+            ` : ''}
+          </div>
+        `
+      );
+
+      modalRootEl.querySelectorAll('[data-pick-consolidate]').forEach((btn) => {
+        btn.onclick = async () => {
+          const [c1, c2] = btn.dataset.pickConsolidate.split('__');
+          const tpl = buildConsolidatedFromPair(state, c1, c2, dayKey);
+          await persist();
+          closeSheet();
+          renderAll();
+          showToast(`🔄 ${tpl?.name || 'Consolidado'} ativado para ${dayLabel}!`, 3600);
+        };
+      });
+
+      const offBtn = modalRootEl.querySelector('#disable-consolidate-btn');
+      if (offBtn) {
+        offBtn.onclick = async () => {
+          state.queue.consolidateMode = false;
+          await persist();
+          closeSheet();
+          renderAll();
+          showToast('Modo Consolidação desativado.');
+        };
+      }
+      break;
+    }
+
     case 'open-swap-workout': {
       const dayKey = state.selectedDayKey;
       const dayLabel = formatShortDateLabel(dayKey);
@@ -1517,11 +1655,10 @@ document.addEventListener('click', async (event) => {
       ];
 
       if (!isCurrentStrength) {
-        // Anticipate Mode (Saturday LPO, Sunday REST, or Free Day -> pull upcoming strength workout forward!)
         let anticipateMode = 'move';
         const mountAnticipateSheet = () => {
           openSheet(
-            `⏩ Antecipar Treino (${dayLabel})`,
+            `⏪ Antecipar Treino (${dayLabel})`,
             `
               <div class="stack-md">
                 <div class="info-soft" style="font-size:12px;">
@@ -1529,7 +1666,6 @@ document.addEventListener('click', async (event) => {
                     ? `<strong>${dayLabel}</strong> tem <strong>LPO Fixo</strong> — ao antecipar a musculação, você mantém as <strong>2 sessões</strong> no dia (Musculação + LPO)!`
                     : `Antecipe a musculação para <strong>${dayLabel}</strong> (ex.: puxar o treino de <strong>${nextUpLabel}</strong>).`}
                 </div>
-
                 <div>
                   <label class="muted" style="display:block;margin-bottom:6px;font-weight:700;">O que fazer com ${nextUpLabel}?</label>
                   <div class="slot-switcher">
@@ -1541,31 +1677,21 @@ document.addEventListener('click', async (event) => {
                     </button>
                   </div>
                 </div>
-
                 <div class="stack-sm">
-                  <label class="muted" style="display:block;font-weight:700;">Escolha o treino para fazer em ${dayLabel}:</label>
+                  <label class="muted" style="display:block;font-weight:700;">Escolha a musculação para antecipar para ${dayLabel}:</label>
                   ${options
                     .map((opt) => {
                       const isNextScheduled = nextUp && nextUp.templateId === opt.code;
                       return `
-                        <button
-                          type="button"
-                          class="btn ${isNextScheduled ? 'btn-soft-cobalt' : 'btn-secondary'} btn-full"
-                          style="justify-content:space-between;text-align:left;padding:12px 14px;"
-                          data-pick-anticipate="${opt.code}"
-                        >
+                        <button type="button" class="btn ${isNextScheduled ? 'btn-soft-cobalt' : 'btn-secondary'} btn-full" style="justify-content:space-between;text-align:left;padding:12px 14px;" data-pick-anticipate="${opt.code}">
                           <span style="flex:1;line-height:1.3;">
-                            <strong style="display:block;font-size:13.5px;color:#0F172A;">
-                              ${opt.title}${isNextScheduled ? ` • Próximo (${nextUpLabel})` : ''}
-                            </strong>
+                            <strong style="display:block;font-size:13.5px;color:#0F172A;">${opt.title}${isNextScheduled ? ` • Próximo (${nextUpLabel})` : ''}</strong>
                             <span style="display:block;font-size:11.5px;color:#475569;font-weight:500;">${opt.sub}</span>
                             <span style="display:block;font-size:11px;color:#1D4ED8;font-weight:700;margin-top:2px;">
-                              ${anticipateMode === 'move'
-                                ? `↪ Puxar para ${dayLabel} e deixar o dia original livre`
-                                : `↪ Fazer em ${dayLabel} e avançar a Fila Flutuante`}
+                              ${anticipateMode === 'move' ? `↩ Puxar para ${dayLabel} e deixar o dia original livre` : `↩ Fazer em ${dayLabel} e avançar a Fila Flutuante`}
                             </span>
                           </span>
-                          <span style="font-weight:800;color:#1D4ED8;">⏩</span>
+                          <span style="font-weight:800;color:#1D4ED8;">⏪</span>
                         </button>
                       `;
                     })
@@ -1575,14 +1701,8 @@ document.addEventListener('click', async (event) => {
             `
           );
 
-          modalRootEl.querySelector('#ant-mode-move').onclick = () => {
-            anticipateMode = 'move';
-            mountAnticipateSheet();
-          };
-          modalRootEl.querySelector('#ant-mode-pull').onclick = () => {
-            anticipateMode = 'pull_queue';
-            mountAnticipateSheet();
-          };
+          modalRootEl.querySelector('#ant-mode-move').onclick = () => { anticipateMode = 'move'; mountAnticipateSheet(); };
+          modalRootEl.querySelector('#ant-mode-pull').onclick = () => { anticipateMode = 'pull_queue'; mountAnticipateSheet(); };
           modalRootEl.querySelectorAll('[data-pick-anticipate]').forEach((btn) => {
             btn.onclick = async () => {
               const picked = btn.dataset.pickAnticipate;
@@ -1615,30 +1735,24 @@ document.addEventListener('click', async (event) => {
       };
 
       openSheet(
-        `🔀 Trocar Treino (${dayLabel})`,
+        `🔀 Trocar / ⏪ Antecipar (${dayLabel})`,
         `
           <div class="stack-sm">
             <p class="card-sub" style="margin-bottom:4px;">
-              Escolha qual treino você quer fazer em <strong>${dayLabel}</strong>. O treino substituído é remanejado automaticamente na Fila Flutuante sem duplicar a semana:
+              Escolha qual musculação fazer em <strong>${dayLabel}</strong> — a Fila Flutuante reorganiza os próximos dias automaticamente:
             </p>
             ${options
               .map((opt) => {
                 const isCurrent = opt.code === currentCode;
                 const swapHint = findSwapTargetLabel(opt.code);
                 return `
-                  <button
-                    type="button"
-                    class="btn ${isCurrent ? 'btn-soft-cobalt' : 'btn-secondary'} btn-full"
-                    style="justify-content:space-between;text-align:left;padding:12px 14px;"
-                    data-pick-swap-workout="${opt.code}"
-                    ${isCurrent ? 'disabled' : ''}
-                  >
+                  <button type="button" class="btn ${isCurrent ? 'btn-soft-cobalt' : 'btn-secondary'} btn-full" style="justify-content:space-between;text-align:left;padding:12px 14px;" data-pick-swap-workout="${opt.code}" ${isCurrent ? 'disabled' : ''}>
                     <span style="flex:1;line-height:1.3;">
                       <strong style="display:block;font-size:13.5px;color:#0F172A;">${opt.title}${isCurrent ? ' (Atual)' : ''}</strong>
                       <span style="display:block;font-size:11.5px;color:#475569;font-weight:500;">${opt.sub}</span>
-                      ${swapHint ? `<span style="display:block;font-size:11px;color:#1D4ED8;font-weight:700;margin-top:2px;">↪ ${swapHint}</span>` : ''}
+                      ${swapHint ? `<span style="display:block;font-size:11px;color:#1D4ED8;font-weight:700;margin-top:2px;">⏪ ${swapHint}</span>` : ''}
                     </span>
-                    <span style="font-weight:800;color:#1D4ED8;">${isCurrent ? '✓' : '→'}</span>
+                    <span style="font-weight:800;color:#1D4ED8;">${isCurrent ? '✓' : '⏪'}</span>
                   </button>
                 `;
               })
@@ -1661,124 +1775,178 @@ document.addEventListener('click', async (event) => {
       break;
     }
 
+    case 'toggle-ex-unit':
     case 'open-unit-picker':
     case 'cycle-ex-unit': {
       const resolved = resolveDayWorkout(state, state.selectedDayKey, state.selectedSlot);
       const draft = getOrCreateWorkoutDraft(state, state.selectedDayKey, resolved.templateId);
       const ex = draft?.exercises.find((e) => e.id === target.dataset.ex);
+      if (ex) {
+        ex.unit = ex.unit === 'bw' ? 'kg' : 'bw';
+        buildWarmupSetsForExercise(ex, ex.warmupCount);
+        saveExerciseVariationMemory(state, ex);
+        await persist();
+        renderMain();
+        showToast(ex.unit === 'bw' ? 'Unidade: Peso Corporal' : 'Unidade: Quilos (kg)');
+      }
+      break;
+    }
+
+    case 'toggle-ex-dual': {
+      const resolved = resolveDayWorkout(state, state.selectedDayKey, state.selectedSlot);
+      const draft = getOrCreateWorkoutDraft(state, state.selectedDayKey, resolved.templateId);
+      const ex = draft?.exercises.find((e) => e.id === target.dataset.ex);
+      if (ex) {
+        ex.dualLoad = !ex.dualLoad;
+        saveExerciseVariationMemory(state, ex);
+        await persist();
+        renderMain();
+        showToast(ex.dualLoad ? '⚡ Modo Uni + Bilat ativado (2 campos de peso por série)!' : 'Modo carga única restaurado.');
+      }
+      break;
+    }
+
+    case 'open-technique-picker': {
+      const resolved = resolveDayWorkout(state, state.selectedDayKey, state.selectedSlot);
+      const draft = getOrCreateWorkoutDraft(state, state.selectedDayKey, resolved.templateId);
+      const ex = draft?.exercises.find((e) => e.id === target.dataset.ex);
       if (!ex) break;
-
-      let pickedUnit = ex.unit || 'kg';
-      let pickedPlateKg = Number(ex.plateWeightKg || 5);
-      const sampleCount = ex.sets?.find((s) => s.weight !== '' && Number(s.weight) > 0)?.weight || '';
-      const platePresets = [1.25, 2.5, 5, 7, 7.5, 10];
-
-      const mountUnitSheet = () => {
-        const equivText = pickedUnit === 'placas' && sampleCount !== ''
-          ? `${formatKg(sampleCount)} placas × ${formatKg(pickedPlateKg)} kg = <strong>${formatKg(Math.round(Number(sampleCount) * pickedPlateKg * 100) / 100)} kg</strong>`
-          : pickedUnit === 'placas'
-            ? `Cada placa será contabilizada como <strong>${formatKg(pickedPlateKg)} kg</strong> nos gráficos de Evolução.`
-            : '';
-
-        openSheet(
-          '⚖ Unidade & Peso por Placa',
-          `
-            <div class="stack-md">
-              <div class="slot-switcher" style="grid-template-columns:repeat(3,1fr);">
-                <button type="button" class="slot-btn ${pickedUnit === 'kg' ? 'active' : ''}" data-pick-unit="kg">🏋️ kg</button>
-                <button type="button" class="slot-btn ${pickedUnit === 'placas' ? 'active' : ''}" data-pick-unit="placas">🎛️ Placas</button>
-                <button type="button" class="slot-btn ${pickedUnit === 'bw' ? 'active' : ''}" data-pick-unit="bw">🤸 Peso Corp.</button>
-              </div>
-
-              ${pickedUnit === 'placas' ? `
-                <div class="stack-sm">
-                  <label class="muted" style="font-weight:700;display:block;">Quanto pesa cada placa nesta academia?</label>
-                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                    ${platePresets
-                      .map(
-                        (kg) => `
-                          <button type="button" class="btn btn-sm ${Number(pickedPlateKg) === kg ? 'btn-primary' : 'btn-secondary'}" data-pick-plate-kg="${kg}">
-                            ${formatKg(kg)} kg
-                          </button>
-                        `
-                      )
-                      .join('')}
-                  </div>
-                  <div style="margin-top:4px;">
-                    <label class="muted" style="display:block;margin-bottom:4px;font-weight:600;font-size:11.5px;">Ou digite outro peso por placa (kg):</label>
-                    <input type="number" id="custom-plate-kg-input" class="text-field" inputmode="decimal" step="0.25" min="0.5" value="${pickedPlateKg}" />
-                  </div>
-                  <div class="info-soft" style="font-size:12px;" id="plate-equiv-preview">${equivText}</div>
-                </div>
-              ` : `
-                <div class="info-soft" style="font-size:12px;">
-                  ${pickedUnit === 'bw'
-                    ? 'Modo Peso Corporal: você pode deixar a carga livre ou anotar peso extra (caneleira/anilha).'
-                    : 'Modo Quilos (kg): peso direto em barras, halteres ou anilhas.'}
-                </div>
-              `}
-
-              <button type="button" class="btn btn-primary btn-full" id="save-unit-picker-btn">
-                Salvar Unidade
-              </button>
+      const curTech = ex.technique || '';
+      openSheet(
+        '🎯 Técnica / Método Especial',
+        `
+          <div class="stack-md">
+            <p class="card-sub">Escolha um método (ex.: <strong>Iso Regressiva 5-4-3-2-1</strong>) ou escreva o seu:</p>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              ${TECHNIQUE_PRESETS.map(
+                (t) => `
+                  <button type="button" class="btn btn-sm ${curTech === t ? 'btn-primary' : 'btn-secondary'}" data-pick-tech="${t}">
+                    ${t || 'Normal (padrão)'}
+                  </button>
+                `
+              ).join('')}
             </div>
-          `
-        );
-
-        modalRootEl.querySelectorAll('[data-pick-unit]').forEach((b) => {
-          b.onclick = () => {
-            pickedUnit = b.dataset.pickUnit;
-            mountUnitSheet();
-          };
-        });
-
-        modalRootEl.querySelectorAll('[data-pick-plate-kg]').forEach((b) => {
-          b.onclick = () => {
-            pickedPlateKg = Number(b.dataset.pickPlateKg);
-            mountUnitSheet();
-          };
-        });
-
-        const customInp = modalRootEl.querySelector('#custom-plate-kg-input');
-        if (customInp) {
-          customInp.oninput = () => {
-            const val = Number(String(customInp.value).replace(',', '.'));
-            if (val > 0) {
-              pickedPlateKg = val;
-              const prev = modalRootEl.querySelector('#plate-equiv-preview');
-              if (prev) {
-                prev.innerHTML = sampleCount !== ''
-                  ? `${formatKg(sampleCount)} placas × ${formatKg(pickedPlateKg)} kg = <strong>${formatKg(Math.round(Number(sampleCount) * pickedPlateKg * 100) / 100)} kg</strong>`
-                  : `Cada placa será contabilizada como <strong>${formatKg(pickedPlateKg)} kg</strong> nos gráficos de Evolução.`;
-              }
-            }
-          };
-        }
-
-        modalRootEl.querySelector('#save-unit-picker-btn').onclick = async () => {
-          const finalCustom = modalRootEl.querySelector('#custom-plate-kg-input');
-          if (pickedUnit === 'placas' && finalCustom) {
-            const val = Number(String(finalCustom.value).replace(',', '.'));
-            if (val > 0) pickedPlateKg = val;
-          }
-          ex.unit = pickedUnit;
-          ex.plateWeightKg = pickedPlateKg;
-          buildWarmupSetsForExercise(ex, ex.warmupCount);
-          saveExerciseVariationMemory(state, ex);
-          await persist();
-          closeSheet();
-          renderMain();
-          showToast(
-            ex.unit === 'placas'
-              ? `Unidade: Placas (${formatKg(ex.plateWeightKg)} kg por placa)`
-              : ex.unit === 'bw'
-                ? 'Unidade: Peso Corporal'
-                : 'Unidade: Quilos (kg)'
-          );
+            <div>
+              <label class="muted" style="display:block;margin-bottom:4px;font-weight:700;">Ou digite uma técnica personalizada:</label>
+              <input type="text" id="custom-tech-input" class="text-field" placeholder="Ex: 5(5s iso) -> 4(4s) -> 1" value="${curTech}" />
+            </div>
+            <button type="button" class="btn btn-primary btn-full" id="save-tech-btn">Salvar Técnica</button>
+          </div>
+        `
+      );
+      modalRootEl.querySelectorAll('[data-pick-tech]').forEach((b) => {
+        b.onclick = () => {
+          modalRootEl.querySelector('#custom-tech-input').value = b.dataset.pickTech;
         };
+      });
+      modalRootEl.querySelector('#save-tech-btn').onclick = async () => {
+        ex.technique = modalRootEl.querySelector('#custom-tech-input').value.trim();
+        saveExerciseVariationMemory(state, ex);
+        await persist();
+        closeSheet();
+        renderMain();
+        showToast(ex.technique ? `🎯 Técnica salva: ${ex.technique}` : 'Técnica removida (modo normal).');
       };
+      break;
+    }
 
-      mountUnitSheet();
+    case 'toggle-conjugate': {
+      const resolved = resolveDayWorkout(state, state.selectedDayKey, state.selectedSlot);
+      const draft = getOrCreateWorkoutDraft(state, state.selectedDayKey, resolved.templateId);
+      const res = toggleConjugateWithNext(draft, target.dataset.ex);
+      await persist();
+      renderMain();
+      showToast(res.message);
+      break;
+    }
+
+    case 'delete-added-exercise': {
+      const resolved = resolveDayWorkout(state, state.selectedDayKey, state.selectedSlot);
+      const draft = getOrCreateWorkoutDraft(state, state.selectedDayKey, resolved.templateId);
+      if (draft?.exercises) {
+        const idx = draft.exercises.findIndex((e) => e.id === target.dataset.ex);
+        if (idx >= 0) {
+          const [rem] = draft.exercises.splice(idx, 1);
+          await persist();
+          renderMain();
+          showToast(`"${rem.name}" removido deste treino.`);
+        }
+      }
+      break;
+    }
+
+    case 'pick-weekend-strongbase': {
+      const wd = target.dataset.wd;
+      const pending = getPendingStrongBaseDays(state, state.selectedDayKey);
+      const chosen = pending.find((p) => p.weekday === wd);
+      if (!chosen) break;
+      const resolved = resolveDayWorkout(state, state.selectedDayKey, state.selectedSlot);
+      const draft = getOrCreateWorkoutDraft(state, state.selectedDayKey, resolved.templateId || 'EXTRA_STRENGTH')
+        || getOrCreateWorkoutDraft(state, state.selectedDayKey, 'EXTRA_STRENGTH');
+      if (draft) {
+        draft.warmup = {
+          title: `Strong Base • ${chosen.weekday} (${chosen.title})`,
+          items: [...chosen.items],
+          done: false,
+          skipped: false,
+          expanded: true,
+          weekendPickedWd: chosen.weekday,
+          sbId: state.strongBaseActive?.id
+        };
+        await persist();
+        renderMain();
+        showToast(`🧘 Strong Base de ${chosen.weekday} carregada para hoje!`);
+      }
+      break;
+    }
+
+    case 'set-evolution-gran': {
+      state.evolutionGranularity = target.dataset.gran || 'week';
+      await persist();
+      renderMain();
+      break;
+    }
+
+    case 'cal-month-prev': {
+      let y = state.calendarYear ?? new Date().getFullYear();
+      let m = (state.calendarMonth ?? new Date().getMonth()) - 1;
+      if (m < 0) { m = 11; y -= 1; }
+      state.calendarYear = y;
+      state.calendarMonth = m;
+      await persist();
+      renderMain();
+      break;
+    }
+
+    case 'cal-month-next': {
+      let y = state.calendarYear ?? new Date().getFullYear();
+      let m = (state.calendarMonth ?? new Date().getMonth()) + 1;
+      if (m > 11) { m = 0; y += 1; }
+      state.calendarYear = y;
+      state.calendarMonth = m;
+      await persist();
+      renderMain();
+      break;
+    }
+
+    case 'jump-calendar-day': {
+      const iso = target.dataset.day;
+      if (iso) {
+        state.selectedDayKey = iso;
+        state.selectedSlot = 'primary';
+        state.activeTab = 'hoje';
+        await persist();
+        renderAll();
+      }
+      break;
+    }
+
+    case 'toggle-cf-archive-item': {
+      const id = target.dataset.id;
+      if (!state.expandedCfArchiveIds) state.expandedCfArchiveIds = {};
+      state.expandedCfArchiveIds[id] = !state.expandedCfArchiveIds[id];
+      await persist();
+      renderMain();
       break;
     }
 
@@ -1909,52 +2077,100 @@ document.addEventListener('click', async (event) => {
       const resolved = resolveDayWorkout(state, state.selectedDayKey, state.selectedSlot);
       const draft = getOrCreateWorkoutDraft(state, state.selectedDayKey, resolved.templateId);
       const ex = draft?.exercises.find((e) => e.id === target.dataset.ex);
-      if (!ex || !Array.isArray(ex.variations) || ex.variations.length === 0) break;
-      const curIdx = Number(ex.selectedVariationIdx || 0);
+      if (!ex) break;
+      if (!Array.isArray(ex.variations) || ex.variations.length === 0) ex.variations = [ex.name];
 
-      openSheet(
-        'Escolher Variação (Manual)',
-        `
-          <div class="stack-sm">
-            <p class="card-sub" style="margin-bottom:6px;">O exercício nunca muda sozinho — escolha a opção que deseja executar hoje:</p>
-            ${ex.variations
-              .map(
-                (vName, idx) => `
-                  <button
-                    type="button"
-                    class="btn ${idx === curIdx ? 'btn-soft-cobalt' : 'btn-secondary'} btn-full"
-                    style="justify-content:space-between;text-align:left;padding:12px 14px;"
-                    data-pick-var-idx="${idx}"
-                  >
-                    <span style="flex:1;line-height:1.3;">
-                      <strong style="display:block;font-size:11px;text-transform:uppercase;color:${idx === curIdx ? '#1D4ED8' : '#64748B'};">
-                        ${idx === 0 ? 'Principal' : `Variação ${idx}`}
-                      </strong>
-                      <span style="font-size:13.5px;color:#0F172A;">${vName}</span>
-                    </span>
-                    <span style="font-weight:800;color:#1D4ED8;">${idx === curIdx ? '✓' : ''}</span>
-                  </button>
-                `
-              )
-              .join('')}
-          </div>
-        `
-      );
+      const mountVarSheet = () => {
+        const curIdx = Number(ex.selectedVariationIdx || 0);
+        openSheet(
+          'Variações & Nome do Exercício',
+          `
+            <div class="stack-sm">
+              <p class="card-sub" style="margin-bottom:4px;">Escolha a variação, toque em <strong>✏️</strong> para consertar o nome ou adicione uma nova variação abaixo:</p>
+              ${ex.variations
+                .map(
+                  (vName, idx) => `
+                    <div style="display:flex;gap:6px;align-items:stretch;">
+                      <button
+                        type="button"
+                        class="btn ${idx === curIdx ? 'btn-soft-cobalt' : 'btn-secondary'}"
+                        style="flex:1;justify-content:space-between;text-align:left;padding:10px 12px;"
+                        data-pick-var-idx="${idx}"
+                      >
+                        <span style="flex:1;line-height:1.3;">
+                          <strong style="display:block;font-size:10.5px;text-transform:uppercase;color:${idx === curIdx ? '#1D4ED8' : '#64748B'};">
+                            ${idx === 0 ? 'Principal' : `Variação ${idx}`}
+                          </strong>
+                          <span style="font-size:13px;color:#0F172A;">${vName}</span>
+                        </span>
+                        <span style="font-weight:800;color:#1D4ED8;">${idx === curIdx ? '✓' : ''}</span>
+                      </button>
+                      <button type="button" class="btn btn-sm btn-secondary" style="padding:0 11px;" data-rename-var-idx="${idx}" title="Consertar / renomear">✏️</button>
+                    </div>
+                  `
+                )
+                .join('')}
 
-      modalRootEl.querySelectorAll('[data-pick-var-idx]').forEach((btn) => {
-        btn.onclick = async () => {
-          const picked = Number(btn.dataset.pickVarIdx);
-          switchExerciseVariation(state, ex, picked);
-          await persist();
-          closeSheet();
-          renderMain();
-          const hasWeight = ex.sets.some((s) => s.weight !== '' && Number(s.weight) > 0);
-          showToast(
-            `${picked === 0 ? 'Principal' : `Variação ${picked}`}: ${ex.variations[picked]}${hasWeight ? '' : ' (sem carga ainda — digite seu peso)'}`,
-            3600
-          );
+              <div class="divider" style="margin:8px 0;"></div>
+              <div>
+                <label class="muted" style="display:block;margin-bottom:4px;font-weight:700;">＋ Incluir nova variação (peso independente)</label>
+                <div style="display:flex;gap:6px;">
+                  <input type="text" id="add-new-var-input" class="text-field" placeholder="Ex: Supino Inclinado Máquina Articulada" style="flex:1;" />
+                  <button type="button" class="btn btn-sm btn-primary" id="add-new-var-btn">＋</button>
+                </div>
+              </div>
+            </div>
+          `
+        );
+
+        modalRootEl.querySelectorAll('[data-pick-var-idx]').forEach((btn) => {
+          btn.onclick = async () => {
+            const picked = Number(btn.dataset.pickVarIdx);
+            switchExerciseVariation(state, ex, picked);
+            await persist();
+            closeSheet();
+            renderMain();
+            const hasWeight = ex.sets.some((s) => s.weight !== '' && Number(s.weight) > 0);
+            showToast(
+              `${picked === 0 ? 'Principal' : `Variação ${picked}`}: ${ex.variations[picked]}${hasWeight ? '' : ' (sem carga ainda — digite seu peso)'}`,
+              3600
+            );
+          };
+        });
+
+        modalRootEl.querySelectorAll('[data-rename-var-idx]').forEach((btn) => {
+          btn.onclick = async () => {
+            const idx = Number(btn.dataset.renameVarIdx);
+            const updated = window.prompt('Consertar / renomear variação:', ex.variations[idx]);
+            if (updated && updated.trim()) {
+              renameExerciseVariation(state, ex, idx, updated.trim());
+              await persist();
+              renderMain();
+              mountVarSheet();
+              showToast(`Nome atualizado para "${updated.trim()}"!`);
+            }
+          };
+        });
+
+        modalRootEl.querySelector('#add-new-var-btn').onclick = async () => {
+          const inp = modalRootEl.querySelector('#add-new-var-input');
+          const val = inp?.value?.trim();
+          if (!val) {
+            showToast('Digite o nome da nova variação.');
+            return;
+          }
+          const newIdx = addExerciseVariation(state, ex, val);
+          if (newIdx >= 0) {
+            switchExerciseVariation(state, ex, newIdx);
+            await persist();
+            closeSheet();
+            renderMain();
+            showToast(`Nova variação "${val}" criada e selecionada!`);
+          }
         };
-      });
+      };
+
+      mountVarSheet();
       break;
     }
 
@@ -2472,8 +2688,8 @@ document.addEventListener('input', async (event) => {
     return;
   }
 
-  // Exercise set weight / reps edits (supports blank '' & auto-updates variation memory + blank warmups!)
-  if (el.dataset && (el.dataset.field === 'weight' || el.dataset.field === 'reps')) {
+  // Exercise set weight / weight2 (Uni+Bilat) / reps edits
+  if (el.dataset && (el.dataset.field === 'weight' || el.dataset.field === 'weight2' || el.dataset.field === 'reps')) {
     const resolved = resolveDayWorkout(state, state.selectedDayKey, state.selectedSlot);
     const draft = getOrCreateWorkoutDraft(state, state.selectedDayKey, resolved.templateId);
     const ex = draft?.exercises.find((e) => e.id === el.dataset.ex);
@@ -2483,7 +2699,6 @@ document.addEventListener('input', async (event) => {
       if (el.dataset.field === 'weight') {
         const raw = el.value.trim();
         set.weight = raw === '' ? '' : Number(raw);
-        // When user sets Set 1 weight for the first time, auto-populate any empty warm-up sets!
         if (setIdx === 0 && raw !== '' && Number(raw) > 0 && ex.warmupSets?.length > 0) {
           const allWarmupsBlank = ex.warmupSets.every((w) => w.weight === '' || w.weight === 0);
           if (allWarmupsBlank) {
@@ -2494,6 +2709,10 @@ document.addEventListener('input', async (event) => {
             });
           }
         }
+        saveExerciseVariationMemory(state, ex);
+      } else if (el.dataset.field === 'weight2') {
+        const raw = el.value.trim();
+        set.weight2 = raw === '' ? '' : Number(raw);
         saveExerciseVariationMemory(state, ex);
       } else {
         set.reps = Number(el.value || 0);
@@ -2581,8 +2800,8 @@ document.addEventListener('change', async (event) => {
     return;
   }
 
-  // Upload PDF to IndexedDB Acervo
-  if (el.id === 'pdf-upload-input' && el.files?.[0]) {
+  // Upload PDF to IndexedDB Acervo (supports both top button and section button)
+  if ((el.id === 'pdf-upload-input' || el.id === 'pdf-upload-input-2') && el.files?.[0]) {
     try {
       const file = el.files[0];
       await saveUserPdf(file, 'Planilha / PDF');

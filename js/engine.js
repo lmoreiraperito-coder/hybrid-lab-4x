@@ -249,6 +249,66 @@ export function syncCalendarAndMigrate(state, now = new Date()) {
     state.version = 12;
   }
 
+  // Migrate to v14 (v3.0.0): Clean separated "ou" variations, Supino Barra vs Smith, Crucifixo Iso 5-4-3-2-1,
+  // remove plates (only kg/bw), 3-tab Apple Clean layout, Day/Week/Month evolution, Monthly Calendar,
+  // Conjugated bi-sets, Uni+Bilat dual load, unique exercise instance IDs & fixed-week Strong Base.
+  if (!state.evolutionGranularity) state.evolutionGranularity = 'week';
+  if (state.calendarYear === undefined) state.calendarYear = now.getFullYear();
+  if (state.calendarMonth === undefined) state.calendarMonth = now.getMonth();
+  if (!state.consolidatedPair) state.consolidatedPair = ['TREINO_A', 'TREINO_B'];
+  if (!state.customExerciseMeta) state.customExerciseMeta = {};
+  if (!state.expandedCfArchiveIds) state.expandedCfArchiveIds = {};
+  if (state.activeTab === 'evolucao') state.activeTab = 'radar';
+
+  if (state.version < 14) {
+    state.version = 14;
+    // Sync updated clean templates (preserving any custom user variation renames/additions)
+    ['TREINO_A', 'TREINO_B', 'TREINO_C'].forEach((tid) => {
+      const fresh = structuredClone(WORKOUT_TEMPLATES[tid]);
+      fresh.exercises.forEach((ex) => {
+        const customMeta = state.customExerciseMeta?.[ex.id];
+        if (customMeta?.variations?.length) ex.variations = [...customMeta.variations];
+      });
+      state.templates[tid] = fresh;
+    });
+    // Convert any legacy 'placas' units to 'kg' across drafts & variationMemory
+    Object.values(state.variationMemory || {}).forEach((m) => {
+      if (m && m.unit === 'placas') m.unit = 'kg';
+    });
+    Object.values(state.activeDrafts || {}).forEach((d) => {
+      (d?.exercises || []).forEach((ex) => {
+        if (ex.unit === 'placas') ex.unit = 'kg';
+        if (!ex.catalogId) ex.catalogId = ex.id;
+      });
+    });
+  }
+
+  // Always apply any saved custom variation renames/additions onto templates
+  Object.entries(state.customExerciseMeta || {}).forEach(([exId, meta]) => {
+    if (!meta?.variations?.length) return;
+    ['TREINO_A', 'TREINO_B', 'TREINO_C'].forEach((tid) => {
+      const ex = state.templates?.[tid]?.exercises?.find((e) => e.id === exId);
+      if (ex) {
+        ex.variations = [...meta.variations];
+        ex.name = meta.variations[0] || ex.name;
+      }
+    });
+  });
+
+  // Always enforce unique instance IDs in activeDrafts so duplicate-added exercises NEVER bug out!
+  Object.values(state.activeDrafts || {}).forEach((d) => {
+    const seenIds = new Set();
+    (d?.exercises || []).forEach((ex, idx) => {
+      if (!ex.catalogId) ex.catalogId = ex.id;
+      if (seenIds.has(ex.id)) {
+        ex.id = `${ex.catalogId}__inst_${idx}_${Date.now()}`;
+        ex.isAddedExtra = true;
+      }
+      seenIds.add(ex.id);
+      if (ex.unit === 'placas') ex.unit = 'kg';
+    });
+  });
+
   // Migrate to v13 (v2.0.0): Blank first-time loads + per-variation independent weight memory +
   // load units (kg/placas/bw) + flexible 0/1/2 warm-ups + Gemini AI fields + Garmin activity list + Strong Base archive
   if (state.version < 13) {
@@ -461,8 +521,7 @@ export function getVariationMemoryKey(exId, varIdx = 0) {
   return `${exId}__v${Number(varIdx || 0)}`;
 }
 
-export function unitLabel(unit = 'kg', plateWeightKg = 5) {
-  if (unit === 'placas') return `placas (${formatKg(plateWeightKg || 5)} kg)`;
+export function unitLabel(unit = 'kg') {
   if (unit === 'bw') return 'peso corp.';
   return 'kg';
 }
@@ -471,10 +530,6 @@ export function getEffectiveWeightKg(ex, rawWeight) {
   if (rawWeight === '' || rawWeight === null || rawWeight === undefined) return 0;
   const num = Number(rawWeight);
   if (!Number.isFinite(num) || num <= 0) return 0;
-  if (ex?.unit === 'placas') {
-    const perPlate = Number(ex.plateWeightKg || 5);
-    return Math.round(num * perPlate * 100) / 100;
-  }
   return num;
 }
 
@@ -535,24 +590,39 @@ export function buildWarmupSetsForExercise(ex, countOverride = null) {
 
 export function ensureExerciseWarmupSets(ex, state = null) {
   if (!ex) return;
-  if (!ex.unit) ex.unit = ex.pattern === 'Core' ? 'bw' : 'kg';
-  if (ex.plateWeightKg === undefined || ex.plateWeightKg === null) ex.plateWeightKg = 5;
+  if (!ex.catalogId) ex.catalogId = ex.id;
+  if (!ex.unit || ex.unit === 'placas') ex.unit = ex.pattern === 'Core' ? 'bw' : 'kg';
   if (ex.skipped === undefined) ex.skipped = false;
+  if (ex.dualLoad === undefined) ex.dualLoad = false;
+  if (ex.technique === undefined) ex.technique = '';
   if (ex.warmupCount === undefined) ex.warmupCount = ex.compound ? 2 : 0;
+  (ex.sets || []).forEach((s) => {
+    if (s.weight2 === undefined) s.weight2 = '';
+  });
 
-  // Hydrate remembered weights/unit/plateWeightKg/warmupCount for THIS exact exercise + variation (if saved before)
+  // Hydrate remembered weights/unit/dualLoad/technique/warmupCount for THIS exact exercise + variation
+  const memBaseId = ex.catalogId || ex.id;
   if (state?.variationMemory) {
-    const key = getVariationMemoryKey(ex.id, ex.selectedVariationIdx || 0);
+    const key = getVariationMemoryKey(memBaseId, ex.selectedVariationIdx || 0);
     const mem = state.variationMemory[key];
     if (mem && !ex._hydratedMem) {
-      if (mem.unit) ex.unit = mem.unit;
-      if (mem.plateWeightKg) ex.plateWeightKg = Number(mem.plateWeightKg);
+      if (mem.unit && mem.unit !== 'placas') ex.unit = mem.unit;
+      if (mem.dualLoad !== undefined) ex.dualLoad = Boolean(mem.dualLoad);
+      if (mem.technique !== undefined && !ex.technique) ex.technique = mem.technique;
       if (mem.warmupCount !== undefined) ex.warmupCount = mem.warmupCount;
       if (Array.isArray(mem.weights) && mem.weights.some((w) => w !== '' && w !== null && w !== undefined)) {
         ex.sets.forEach((s, i) => {
           if (s.weight === '' || s.weight === null || s.weight === undefined) {
             const savedW = mem.weights[i] !== undefined ? mem.weights[i] : mem.weights[mem.weights.length - 1];
             if (savedW !== undefined && savedW !== null) s.weight = savedW;
+          }
+        });
+      }
+      if (Array.isArray(mem.weights2) && mem.weights2.some((w) => w !== '' && w !== null && w !== undefined)) {
+        ex.sets.forEach((s, i) => {
+          if (s.weight2 === '' || s.weight2 === null || s.weight2 === undefined) {
+            const savedW2 = mem.weights2[i] !== undefined ? mem.weights2[i] : mem.weights2[mem.weights2.length - 1];
+            if (savedW2 !== undefined && savedW2 !== null) s.weight2 = savedW2;
           }
         });
       }
@@ -568,15 +638,20 @@ export function ensureExerciseWarmupSets(ex, state = null) {
 export function saveExerciseVariationMemory(state, ex) {
   if (!state || !ex) return;
   if (!state.variationMemory) state.variationMemory = {};
-  const key = getVariationMemoryKey(ex.id, ex.selectedVariationIdx || 0);
+  const memBaseId = ex.catalogId || ex.id;
+  const key = getVariationMemoryKey(memBaseId, ex.selectedVariationIdx || 0);
   const weights = (ex.sets || []).map((s) => (s.weight === '' || s.weight === null || s.weight === undefined ? '' : Number(s.weight)));
+  const weights2 = (ex.sets || []).map((s) => (s.weight2 === '' || s.weight2 === null || s.weight2 === undefined ? '' : Number(s.weight2)));
   const hasAnyWeight = weights.some((w) => w !== '' && w > 0);
+  const hasAnyWeight2 = weights2.some((w) => w !== '' && w > 0);
   const prev = state.variationMemory[key] || {};
   state.variationMemory[key] = {
-    unit: ex.unit || prev.unit || 'kg',
-    plateWeightKg: Number(ex.plateWeightKg || prev.plateWeightKg || 5),
+    unit: ex.unit === 'placas' ? 'kg' : (ex.unit || prev.unit || 'kg'),
+    dualLoad: Boolean(ex.dualLoad),
+    technique: ex.technique || '',
     warmupCount: ex.warmupCount !== undefined ? ex.warmupCount : (prev.warmupCount ?? 0),
-    weights: hasAnyWeight ? weights : (prev.weights || [])
+    weights: hasAnyWeight ? weights : (prev.weights || []),
+    weights2: hasAnyWeight2 ? weights2 : (prev.weights2 || [])
   };
 }
 
@@ -589,29 +664,159 @@ export function saveExerciseVariationMemory(state, ex) {
 export function switchExerciseVariation(state, ex, newIdx) {
   saveExerciseVariationMemory(state, ex);
   ex.selectedVariationIdx = Number(newIdx || 0);
-  const nextKey = getVariationMemoryKey(ex.id, ex.selectedVariationIdx);
+  const memBaseId = ex.catalogId || ex.id;
+  const nextKey = getVariationMemoryKey(memBaseId, ex.selectedVariationIdx);
   const mem = state.variationMemory?.[nextKey];
 
+  // Auto-enable Uni+Bilat dualLoad if variation name explicitly says "Uni + Bilat"
+  const pickedName = ex.variations?.[ex.selectedVariationIdx] || '';
+  const suggestsDual = /uni\s*\+\s*bilat/i.test(pickedName);
+
   if (mem) {
-    if (mem.unit) ex.unit = mem.unit;
-    if (mem.plateWeightKg) ex.plateWeightKg = Number(mem.plateWeightKg);
+    if (mem.unit && mem.unit !== 'placas') ex.unit = mem.unit;
+    ex.dualLoad = mem.dualLoad !== undefined ? Boolean(mem.dualLoad) : suggestsDual;
+    if (mem.technique !== undefined) ex.technique = mem.technique;
     if (mem.warmupCount !== undefined) ex.warmupCount = mem.warmupCount;
     const hasMemWeights = Array.isArray(mem.weights) && mem.weights.some((w) => w !== '' && w > 0);
+    const hasMemWeights2 = Array.isArray(mem.weights2) && mem.weights2.some((w) => w !== '' && w > 0);
     ex.sets.forEach((s, i) => {
       s.weight = hasMemWeights
         ? (mem.weights[i] !== undefined ? mem.weights[i] : mem.weights[mem.weights.length - 1])
         : '';
+      s.weight2 = hasMemWeights2
+        ? (mem.weights2[i] !== undefined ? mem.weights2[i] : mem.weights2[mem.weights2.length - 1])
+        : '';
       s.done = false;
     });
   } else {
-    // No saved weight for this variation yet -> keep completely BLANK until user enters it!
+    ex.dualLoad = suggestsDual;
     ex.sets.forEach((s) => {
       s.weight = '';
+      s.weight2 = '';
       s.done = false;
     });
   }
 
   buildWarmupSetsForExercise(ex, ex.warmupCount);
+}
+
+/**
+ * Renames an existing variation OR adds a new variation to an exercise permanently across templates & active drafts.
+ */
+export function renameExerciseVariation(state, ex, varIdx, newName) {
+  const clean = String(newName || '').trim();
+  if (!clean || !ex) return false;
+  if (!Array.isArray(ex.variations) || ex.variations.length === 0) ex.variations = [ex.name];
+  ex.variations[varIdx] = clean;
+  if (varIdx === 0) ex.name = clean;
+
+  const baseId = ex.catalogId || ex.id;
+  if (!state.customExerciseMeta) state.customExerciseMeta = {};
+  state.customExerciseMeta[baseId] = { variations: [...ex.variations] };
+
+  ['TREINO_A', 'TREINO_B', 'TREINO_C'].forEach((tid) => {
+    const tplEx = state.templates?.[tid]?.exercises?.find((e) => e.id === baseId);
+    if (tplEx) {
+      tplEx.variations = [...ex.variations];
+      if (varIdx === 0) tplEx.name = clean;
+    }
+  });
+  if (varIdx === 0 && state.exerciseCatalog?.[baseId]) {
+    state.exerciseCatalog[baseId].name = clean;
+  }
+  return true;
+}
+
+export function addExerciseVariation(state, ex, newName) {
+  const clean = String(newName || '').trim();
+  if (!clean || !ex) return -1;
+  if (!Array.isArray(ex.variations) || ex.variations.length === 0) ex.variations = [ex.name];
+  ex.variations.push(clean);
+  const newIdx = ex.variations.length - 1;
+
+  const baseId = ex.catalogId || ex.id;
+  if (!state.customExerciseMeta) state.customExerciseMeta = {};
+  state.customExerciseMeta[baseId] = { variations: [...ex.variations] };
+
+  ['TREINO_A', 'TREINO_B', 'TREINO_C'].forEach((tid) => {
+    const tplEx = state.templates?.[tid]?.exercises?.find((e) => e.id === baseId);
+    if (tplEx) tplEx.variations = [...ex.variations];
+  });
+  return newIdx;
+}
+
+/**
+ * Toggles conjugation (bi-set) between exercise `exId` and the immediately following exercise in `draft`.
+ */
+export function toggleConjugateWithNext(draft, exId) {
+  if (!draft?.exercises) return { ok: false, message: 'Treino sem exercícios.' };
+  const idx = draft.exercises.findIndex((e) => e.id === exId);
+  if (idx < 0) return { ok: false, message: 'Exercício não encontrado.' };
+  const cur = draft.exercises[idx];
+
+  // If already conjugated, break the pair cleanly
+  if (cur.supersetGroupId) {
+    const gid = cur.supersetGroupId;
+    draft.exercises.forEach((e) => {
+      if (e.supersetGroupId === gid) delete e.supersetGroupId;
+    });
+    return { ok: true, message: 'Conjugado desfeito.' };
+  }
+
+  const next = draft.exercises[idx + 1];
+  if (!next) {
+    return { ok: false, message: 'Mova o exercício para cima (↑) ou conjugue a partir do exercício anterior.' };
+  }
+  // Clear any old group on next before creating new pair
+  if (next.supersetGroupId) {
+    const oldG = next.supersetGroupId;
+    draft.exercises.forEach((e) => {
+      if (e.supersetGroupId === oldG) delete e.supersetGroupId;
+    });
+  }
+  const gid = `ss_${Date.now()}`;
+  cur.supersetGroupId = gid;
+  next.supersetGroupId = gid;
+  return { ok: true, message: `🔗 Conjugado criado: ${cur.name} + ${next.name}!` };
+}
+
+/**
+ * Dynamically builds the CONSOLIDATED workout template by merging the 2 workouts chosen by the user (e.g. A + B, A + C, B + C).
+ */
+export function buildConsolidatedFromPair(state, code1 = 'TREINO_A', code2 = 'TREINO_B', dayKey = null) {
+  const tpl1 = state.templates?.[code1] || WORKOUT_TEMPLATES[code1];
+  const tpl2 = state.templates?.[code2] || WORKOUT_TEMPLATES[code2];
+  if (!tpl1 || !tpl2) return null;
+
+  const short1 = code1.replace('TREINO_', '');
+  const short2 = code2.replace('TREINO_', '');
+
+  // Pick top 4 key exercises from each chosen workout (preserving compounds first)
+  const pickFrom = (tpl) => {
+    const comps = tpl.exercises.filter((e) => e.compound);
+    const acc = tpl.exercises.filter((e) => !e.compound);
+    return [...comps.slice(0, 3), ...acc.slice(0, 1)].slice(0, 4).map((ex) => structuredClone(ex));
+  };
+
+  const mergedExercises = [...pickFrom(tpl1), ...pickFrom(tpl2)];
+  state.consolidatedPair = [code1, code2];
+  state.templates.CONSOLIDATED = {
+    id: 'CONSOLIDATED',
+    code: `CONSOLIDADO ${short1}+${short2}`,
+    name: `CONSOLIDADO • ${short1} + ${short2}`,
+    type: 'strength',
+    goal: `Fusão inteligente de ${tpl1.code} + ${tpl2.code} (${mergedExercises.length} exercícios principais)`,
+    estMinutes: 55,
+    warmup: structuredClone(tpl1.warmup || WORKOUT_TEMPLATES.CONSOLIDATED.warmup),
+    exercises: mergedExercises
+  };
+
+  // Clear existing CONSOLIDATED draft for this day so the newly chosen pair renders immediately
+  if (dayKey && state.activeDrafts?.[`${dayKey}__CONSOLIDATED`]) {
+    delete state.activeDrafts[`${dayKey}__CONSOLIDATED`];
+  }
+  state.queue.consolidateMode = true;
+  return state.templates.CONSOLIDATED;
 }
 
 export function getOrCreateWorkoutDraft(state, dayKey, templateId) {
@@ -1182,40 +1387,46 @@ export function completeWorkoutSession(state, dayKey, templateId, draft, checkou
 
       // Update exercise progression history for Strength, LPO & Extra exercises (frozen during Travel Mode!)
       if (!state.travelMode.active && effectiveSets.length > 0 && !isUpdate) {
-        if (!state.exerciseHistory[ex.id]) state.exerciseHistory[ex.id] = [];
+        const histId = ex.catalogId || ex.id;
+        if (!state.exerciseHistory[histId]) state.exerciseHistory[histId] = [];
         if (!state.exerciseCatalog) state.exerciseCatalog = createDefaultExerciseCatalog();
-        if (!state.exerciseCatalog[ex.id]) {
-          state.exerciseCatalog[ex.id] = {
+        if (!state.exerciseCatalog[histId]) {
+          state.exerciseCatalog[histId] = {
             name: ex.name,
             category: draft.type === 'lpo' ? 'lpo' : 'strength'
           };
         }
 
+        const setLoadKg = (s) => {
+          const w1 = getEffectiveWeightKg(ex, s.weight);
+          const w2 = ex.dualLoad ? getEffectiveWeightKg(ex, s.weight2) : 0;
+          return Math.max(w1, w2);
+        };
+
         const bestSet = effectiveSets.reduce((best, curr) => {
-          const wBest = getEffectiveWeightKg(ex, best.weight);
-          const wCurr = getEffectiveWeightKg(ex, curr.weight);
-          const scoreBest = wBest * (1 + Number(best.reps) / 30);
-          const scoreCurr = wCurr * (1 + Number(curr.reps) / 30);
+          const scoreBest = setLoadKg(best) * (1 + Number(best.reps) / 30);
+          const scoreCurr = setLoadKg(curr) * (1 + Number(curr.reps) / 30);
           return scoreCurr >= scoreBest ? curr : best;
         }, effectiveSets[0]);
 
-        const effectiveKg = getEffectiveWeightKg(ex, bestSet.weight);
+        const effectiveKg = setLoadKg(bestSet);
         if (effectiveKg > 0 || ex.unit === 'bw') {
           const activeVarIdx = Number(ex.selectedVariationIdx || 0);
           const varSuffix = activeVarIdx > 0 && ex.variations?.[activeVarIdx]
-            ? `Variação ${activeVarIdx}: ${ex.variations[activeVarIdx]} • `
+            ? `${ex.variations[activeVarIdx]} • `
             : '';
-          const plateSuffix = ex.unit === 'placas' && Number(bestSet.weight) > 0
-            ? `${formatKg(bestSet.weight)} pl. × ${formatKg(ex.plateWeightKg || 5)} kg • `
+          const dualSuffix = ex.dualLoad && bestSet.weight && bestSet.weight2
+            ? `Uni ${formatKg(bestSet.weight)}kg + Bilat ${formatKg(bestSet.weight2)}kg • `
             : '';
+          const techSuffix = ex.technique ? `${ex.technique} • ` : '';
 
-          state.exerciseHistory[ex.id].push({
+          state.exerciseHistory[histId].push({
             date: sessionDateISO,
             week: state.athlete.week,
             weight: effectiveKg,
             reps: Number(bestSet.reps),
             rir: String(bestSet.rir),
-            note: checkoutData.note || `${varSuffix}${plateSuffix}${state.queue.readaptationActive ? 'Readaptação (-10%)' : `${draft.code || draft.name} • PSE ${checkoutData.pse}`}`
+            note: checkoutData.note || `${varSuffix}${dualSuffix}${techSuffix}${state.queue.readaptationActive ? 'Readaptação (-10%)' : `${draft.code || draft.name} • PSE ${checkoutData.pse}`}`
           });
         }
       }
@@ -1424,7 +1635,19 @@ export function calcEstimated1RM(weight, reps) {
   return Math.round(w * (1 + r / 30) * 10) / 10;
 }
 
-export function getExerciseAnalytics(state, exerciseId) {
+function formatMonthShortPT(ym) {
+  const months = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+  const [y, m] = String(ym || '').split('-').map(Number);
+  if (!y || !m) return ym || '';
+  return `${months[(m - 1) % 12]}/${String(y).slice(2)}`;
+}
+
+function formatDayShortPT(iso) {
+  if (!iso || iso.length < 10) return iso || '';
+  return `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+}
+
+export function getExerciseAnalytics(state, exerciseId, granularity = 'week') {
   const entries = state.exerciseHistory[exerciseId] || [];
   if (entries.length === 0) {
     return {
@@ -1451,25 +1674,48 @@ export function getExerciseAnalytics(state, exerciseId) {
     : 0;
 
   const est1RM = calcEstimated1RM(prEntry.weight, prEntry.reps);
-
-  // Aggregate max load per week (Sem. 1 to Sem. 6)
-  const byWeek = new Map();
-  entries.forEach((e) => {
-    const wk = e.week || 1;
-    const prev = byWeek.get(wk);
-    if (!prev || e.weight > prev) {
-      byWeek.set(wk, e.weight);
-    }
-  });
-
-  const maxWeek = Math.max(6, ...Array.from(byWeek.keys()));
   const weeklyPoints = [];
-  for (let w = 1; w <= maxWeek; w++) {
-    weeklyPoints.push({
-      label: `Sem. ${w}`,
-      week: w,
-      value: byWeek.has(w) ? byWeek.get(w) : null
+
+  if (granularity === 'day') {
+    const byDay = new Map();
+    entries.forEach((e) => {
+      const k = (e.date || '').slice(0, 10);
+      if (!k) return;
+      const prev = byDay.get(k);
+      if (!prev || e.weight > prev) byDay.set(k, e.weight);
     });
+    const keys = Array.from(byDay.keys()).sort().slice(-10);
+    keys.forEach((k) => {
+      weeklyPoints.push({ label: formatDayShortPT(k), value: byDay.get(k) });
+    });
+  } else if (granularity === 'month') {
+    const byMonth = new Map();
+    entries.forEach((e) => {
+      const k = (e.date || '').slice(0, 7);
+      if (!k) return;
+      const prev = byMonth.get(k);
+      if (!prev || e.weight > prev) byMonth.set(k, e.weight);
+    });
+    const keys = Array.from(byMonth.keys()).sort().slice(-6);
+    keys.forEach((k) => {
+      weeklyPoints.push({ label: formatMonthShortPT(k), value: byMonth.get(k) });
+    });
+  } else {
+    // Default: Week (Sem. 1 to Sem. 6+)
+    const byWeek = new Map();
+    entries.forEach((e) => {
+      const wk = e.week || 1;
+      const prev = byWeek.get(wk);
+      if (!prev || e.weight > prev) byWeek.set(wk, e.weight);
+    });
+    const maxWeek = Math.max(6, ...Array.from(byWeek.keys()));
+    for (let w = 1; w <= maxWeek; w++) {
+      weeklyPoints.push({
+        label: `Sem. ${w}`,
+        week: w,
+        value: byWeek.has(w) ? byWeek.get(w) : null
+      });
+    }
   }
 
   return {
@@ -1483,10 +1729,10 @@ export function getExerciseAnalytics(state, exerciseId) {
 }
 
 /**
- * Computes General Evolution metrics, weekly chart points & unified activity log
+ * Computes General Evolution metrics, chart points (Dia | Semana | Mês) & unified activity log
  * combining Strength/LPO check-outs, CrossFit Archive WODs, and registered Cardios.
  */
-export function getGeneralEvolutionAnalytics(state) {
+export function getGeneralEvolutionAnalytics(state, granularity = 'week') {
   const sessionLogs = state.sessionLogs || [];
   const cfArchive = state.crossfitArchive || [];
   const lpoArchive = state.lpoArchive || [];
@@ -1570,47 +1816,70 @@ export function getGeneralEvolutionAnalytics(state) {
     ? Math.round((pseValues.reduce((a, b) => a + b, 0) / pseValues.length) * 10) / 10
     : null;
 
-  // Weekly count of sessions separated by modality (each gets its own colored line!)
-  const weekTotals = new Map();
-  const weekStrength = new Map();
-  const weekLpo = new Map();
-  const weekCf = new Map();
-  const weekCardio = new Map();
+  // Granular count of sessions separated by modality ('day' | 'week' | 'month')
+  const bucketTotals = new Map();
+  const bucketStrength = new Map();
+  const bucketLpo = new Map();
+  const bucketCf = new Map();
+  const bucketCardio = new Map();
 
-  unifiedRecords.forEach((rec) => {
-    const wk = rec.week || 1;
-    weekTotals.set(wk, (weekTotals.get(wk) || 0) + 1);
-    if (rec.category === 'strength') weekStrength.set(wk, (weekStrength.get(wk) || 0) + 1);
-    else if (rec.category === 'lpo') weekLpo.set(wk, (weekLpo.get(wk) || 0) + 1);
-    else if (rec.category === 'crossfit') weekCf.set(wk, (weekCf.get(wk) || 0) + 1);
-    else if (rec.category === 'cardio') weekCardio.set(wk, (weekCardio.get(wk) || 0) + 1);
-  });
-
-  const maxWeek = Math.max(6, state.athlete.week || 1, ...Array.from(weekTotals.keys()));
-  const weekLabels = [];
-  const weeklyPoints = [];
-  const buildSeriesPoints = (mapRef) => {
-    const arr = [];
-    for (let w = 1; w <= maxWeek; w++) {
-      arr.push({ label: `Sem. ${w}`, week: w, value: mapRef.has(w) ? mapRef.get(w) : null });
-    }
-    return arr;
+  const bucketKeyOf = (rec) => {
+    if (granularity === 'day') return (rec.date || '').slice(0, 10) || toLocalISO(new Date());
+    if (granularity === 'month') return (rec.date || '').slice(0, 7) || toLocalISO(new Date()).slice(0, 7);
+    return Number(rec.week || 1);
   };
 
-  for (let w = 1; w <= maxWeek; w++) {
-    weekLabels.push(`Sem. ${w}`);
-    weeklyPoints.push({
-      label: `Sem. ${w}`,
-      week: w,
-      value: weekTotals.has(w) ? weekTotals.get(w) : null
-    });
+  unifiedRecords.forEach((rec) => {
+    const bk = bucketKeyOf(rec);
+    bucketTotals.set(bk, (bucketTotals.get(bk) || 0) + 1);
+    if (rec.category === 'strength') bucketStrength.set(bk, (bucketStrength.get(bk) || 0) + 1);
+    else if (rec.category === 'lpo') bucketLpo.set(bk, (bucketLpo.get(bk) || 0) + 1);
+    else if (rec.category === 'crossfit') bucketCf.set(bk, (bucketCf.get(bk) || 0) + 1);
+    else if (rec.category === 'cardio') bucketCardio.set(bk, (bucketCardio.get(bk) || 0) + 1);
+  });
+
+  let orderedKeys = [];
+  let weekLabels = [];
+  if (granularity === 'day') {
+    const todayISO = toLocalISO(new Date());
+    const daySet = new Set(Array.from(bucketTotals.keys()));
+    if (daySet.size < 7) {
+      for (let i = 6; i >= 0; i--) daySet.add(addDaysISO(todayISO, -i));
+    }
+    orderedKeys = Array.from(daySet).sort().slice(-10);
+    weekLabels = orderedKeys.map(formatDayShortPT);
+  } else if (granularity === 'month') {
+    const nowDt = new Date();
+    const monthSet = new Set(Array.from(bucketTotals.keys()));
+    for (let i = 5; i >= 0; i--) {
+      const mDt = new Date(nowDt.getFullYear(), nowDt.getMonth() - i, 1);
+      monthSet.add(`${mDt.getFullYear()}-${String(mDt.getMonth() + 1).padStart(2, '0')}`);
+    }
+    orderedKeys = Array.from(monthSet).sort().slice(-6);
+    weekLabels = orderedKeys.map(formatMonthShortPT);
+  } else {
+    const maxWeek = Math.max(6, state.athlete.week || 1, ...Array.from(bucketTotals.keys()).map(Number).filter(Boolean));
+    for (let w = 1; w <= maxWeek; w++) {
+      orderedKeys.push(w);
+      weekLabels.push(`Sem. ${w}`);
+    }
   }
 
+  const weeklyPoints = orderedKeys.map((k, idx) => ({
+    label: weekLabels[idx],
+    value: bucketTotals.has(k) ? bucketTotals.get(k) : null
+  }));
+  const buildSeriesPoints = (mapRef) =>
+    orderedKeys.map((k, idx) => ({
+      label: weekLabels[idx],
+      value: mapRef.has(k) ? mapRef.get(k) : null
+    }));
+
   const modalitySeries = [
-    { key: 'strength', label: 'Musculação', color: '#059669', points: buildSeriesPoints(weekStrength) },
-    { key: 'lpo', label: 'LPO', color: '#D97706', points: buildSeriesPoints(weekLpo) },
-    { key: 'crossfit', label: 'CrossFit', color: '#7C3AED', points: buildSeriesPoints(weekCf) },
-    { key: 'cardio', label: 'Cardio', color: '#1D4ED8', points: buildSeriesPoints(weekCardio) }
+    { key: 'strength', label: 'Musculação', color: '#1D4ED8', points: buildSeriesPoints(bucketStrength) },
+    { key: 'crossfit', label: 'CrossFit', color: '#06B6D4', points: buildSeriesPoints(bucketCf) },
+    { key: 'lpo', label: 'LPO', color: '#7C3AED', points: buildSeriesPoints(bucketLpo) },
+    { key: 'cardio', label: 'Corrida / Natação', color: '#10B981', points: buildSeriesPoints(bucketCardio) }
   ];
 
   const totalHoursText = totalMinutes >= 60
@@ -1634,6 +1903,118 @@ export function getGeneralEvolutionAnalytics(state) {
     modalitySeries,
     unifiedRecords
   };
+}
+
+/**
+ * Builds the Monthly Calendar Grid with colored modality dots (Musculação, CrossFit, LPO, Corrida/Natação)
+ * combining app logs + synced Garmin activities (matching Photo 2!).
+ */
+export function getMonthlyCalendarData(state, year, monthIdx) {
+  const monthNames = [
+    'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+    'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+  ];
+  const ymPrefix = `${year}-${String(monthIdx + 1).padStart(2, '0')}`;
+  const dotsByDate = {};
+  const addDot = (iso, cat) => {
+    if (!iso || !iso.startsWith(ymPrefix)) return;
+    if (!dotsByDate[iso]) dotsByDate[iso] = new Set();
+    dotsByDate[iso].add(cat);
+  };
+
+  (state.sessionLogs || []).forEach((l) => addDot((l.date || '').slice(0, 10), l.type === 'lpo' ? 'lpo' : 'strength'));
+  (state.crossfitArchive || []).forEach((cf) => addDot((cf.date || '').slice(0, 10), 'crossfit'));
+  (state.lpoArchive || []).forEach((lpo) => addDot((lpo.date || '').slice(0, 10), 'lpo'));
+  Object.entries(state.dailyCardios || {}).forEach(([iso, list]) => {
+    if ((list || []).length > 0) addDot(iso, 'cardio');
+  });
+  Object.entries(state.dailyCrossfits || {}).forEach(([iso, list]) => {
+    if ((list || []).length > 0) addDot(iso, 'crossfit');
+  });
+  Object.entries(state.dailyLpos || {}).forEach(([iso, list]) => {
+    if ((list || []).length > 0) addDot(iso, 'lpo');
+  });
+  // Include synced Garmin activities too!
+  (state.integrations?.recentActivities || []).forEach((a) => {
+    if (!a?.date) return;
+    const cat = a.category === 'lpo' ? 'lpo' : a.category === 'crossfit' ? 'crossfit' : a.category === 'cardio' ? 'cardio' : 'strength';
+    addDot(a.date, cat);
+  });
+
+  const firstDay = new Date(year, monthIdx, 1);
+  const daysInMonth = new Date(year, monthIdx + 1, 0).getDate();
+  // Monday-first column offset (0=SEG .. 6=DOM)
+  const startOffset = (firstDay.getDay() + 6) % 7;
+  const cells = [];
+  for (let i = 0; i < startOffset; i++) cells.push({ empty: true });
+
+  const todayISO = toLocalISO(new Date());
+  let activeDaysCount = 0;
+  let totalSessionsInMonth = 0;
+  for (let d = 1; d <= daysInMonth; d++) {
+    const iso = `${ymPrefix}-${String(d).padStart(2, '0')}`;
+    const cats = Array.from(dotsByDate[iso] || []);
+    if (cats.length > 0) {
+      activeDaysCount++;
+      totalSessionsInMonth += cats.length;
+    }
+    cells.push({
+      empty: false,
+      dayNum: d,
+      iso,
+      isToday: iso === todayISO,
+      dots: cats
+    });
+  }
+
+  // Adherence against elapsed weekdays in that month (Mon–Sat = 6 possible training days/week)
+  const refDay = todayISO.startsWith(ymPrefix) ? Number(todayISO.slice(8, 10)) : daysInMonth;
+  const expectedDays = Math.max(1, Math.round((refDay / 7) * 5));
+  const adherencePct = totalSessionsInMonth === 0 ? 0 : Math.min(100, Math.round((activeDaysCount / expectedDays) * 100));
+
+  return {
+    title: `${monthNames[monthIdx]} ${year}`,
+    year,
+    monthIdx,
+    cells,
+    activeDaysCount,
+    totalSessionsInMonth,
+    adherencePct
+  };
+}
+
+/**
+ * Weekly stacked Strength + Core sets & average PSE curve (Photo 2 "Volume Semanal & PSE").
+ */
+export function getWeeklyVolumeAndPse(state) {
+  const maxWeek = Math.max(6, state.athlete.week || 1);
+  const rows = [];
+  for (let w = 1; w <= maxWeek; w++) {
+    const logs = (state.sessionLogs || []).filter((l) => Number(l.week || 1) === w);
+    let strengthSets = 0;
+    let coreSets = 0;
+    const pses = [];
+    logs.forEach((l) => {
+      if (l.pse) pses.push(Number(l.pse));
+      if (l.patterns) {
+        Object.entries(l.patterns).forEach(([k, v]) => {
+          if (k === 'Core') coreSets += Number(v || 0);
+          else strengthSets += Number(v || 0);
+        });
+      } else {
+        strengthSets += Number(l.setsCompleted || 0);
+      }
+    });
+    const avgPse = pses.length > 0 ? Math.round((pses.reduce((a, b) => a + b, 0) / pses.length) * 10) / 10 : null;
+    rows.push({
+      label: `Sem. ${w}`,
+      week: w,
+      strengthSets,
+      coreSets,
+      avgPse
+    });
+  }
+  return rows;
 }
 
 export function getRadarAnalytics(state) {
@@ -1797,12 +2178,12 @@ export async function syncWithIntervalsIcu(state) {
   }
 
   const today = new Date().toISOString().slice(0, 10);
-  const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+  const monthAgo = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
   const authHeader = 'Basic ' + btoa(`API_KEY:${apiKey}`);
 
   // 1. Fetch latest wellness (sleep)
   const wellRes = await fetch(
-    `https://intervals.icu/api/v1/athlete/${encodeURIComponent(athleteId)}/wellness?oldest=${weekAgo}&newest=${today}`,
+    `https://intervals.icu/api/v1/athlete/${encodeURIComponent(athleteId)}/wellness?oldest=${monthAgo}&newest=${today}`,
     { headers: { Authorization: authHeader } }
   );
 
@@ -1820,35 +2201,71 @@ export async function syncWithIntervalsIcu(state) {
     state.athlete.sleepHours = Math.round((mins / 60) * 100) / 100;
   }
 
-  // 2. Fetch recent activities (separating Strength vs Cardio/Core+Mobility from Garmin!)
+  // 2. Fetch last 30 days of Garmin activities with rich metrics (distance, pace, HR, aerobic effect / load)
   const actRes = await fetch(
-    `https://intervals.icu/api/v1/athlete/${encodeURIComponent(athleteId)}/activities?oldest=${weekAgo}&newest=${today}`,
+    `https://intervals.icu/api/v1/athlete/${encodeURIComponent(athleteId)}/activities?oldest=${monthAgo}&newest=${today}`,
     { headers: { Authorization: authHeader } }
   );
 
   if (actRes.ok) {
     const acts = await actRes.json();
     if (Array.isArray(acts)) {
+      const formatDuration = (totalSecs) => {
+        const s = Math.max(0, Math.round(totalSecs));
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        const remS = s % 60;
+        if (h > 0) return `${h}h${String(m).padStart(2, '0')}`;
+        return `${m}:${String(remS).padStart(2, '0')}`;
+      };
+
       const parsedActs = acts.map((a) => {
         const rawType = String(a.type || a.sub_type || 'Workout');
         const lower = `${rawType} ${a.name || ''}`.toLowerCase();
-        const isStrength = /weight|strength|muscul|forca|força|lpo|crossfit|hiit/.test(lower);
-        const isCardio = !isStrength && /cardio|run|treadmill|esteira|swim|nata|bike|cycl|yoga|mobil|core|walk/.test(lower);
+        const isLpo = /\blpo\b|snatch|clean|olympic/.test(lower);
+        const isCrossfit = /crossfit|wod|hiit|metcon/.test(lower);
+        const isSwim = /swim|nata/.test(lower);
+        const isStrength = !isLpo && !isCrossfit && /weight|strength|muscul|forca|força/.test(lower);
+        const isCardio = !isStrength && !isLpo && !isCrossfit && /cardio|run|treadmill|esteira|swim|nata|bike|cycl|yoga|mobil|core|walk/.test(lower);
         const secs = a.moving_time || a.elapsed_time || 0;
+        const distM = Number(a.distance || 0);
+
+        let paceStr = '';
+        if (distM > 50 && secs > 0) {
+          if (isSwim) {
+            const secPer100m = secs / (distM / 100);
+            paceStr = `${Math.floor(secPer100m / 60)}:${String(Math.round(secPer100m % 60)).padStart(2, '0')} /100m`;
+          } else {
+            const secPerKm = secs / (distM / 1000);
+            paceStr = `${Math.floor(secPerKm / 60)}:${String(Math.round(secPerKm % 60)).padStart(2, '0')} /km`;
+          }
+        }
+
+        const distLabel = distM >= 1000
+          ? (isSwim ? `${Math.round(distM).toLocaleString('pt-BR')} m` : `${(distM / 1000).toFixed(2).replace('.', ',')} km`)
+          : distM > 0
+            ? `${Math.round(distM)} m`
+            : '';
+
         return {
           id: String(a.id || Date.now()),
           date: String(a.start_date_local || today).slice(0, 10),
           name: a.name || rawType,
           type: rawType,
-          category: isStrength ? 'strength' : isCardio ? 'cardio' : 'other',
+          category: isLpo ? 'lpo' : isCrossfit ? 'crossfit' : isStrength ? 'strength' : isCardio ? 'cardio' : 'other',
           durationMinutes: Math.max(1, Math.round(secs / 60)),
+          durationFormatted: formatDuration(secs),
+          distanceMeters: distM,
+          distanceLabel: distLabel,
+          paceStr,
           avgHr: a.average_heartrate ? Math.round(a.average_heartrate) : null,
-          calories: a.calories ? Math.round(a.calories) : null
+          calories: a.calories ? Math.round(a.calories) : null,
+          trainingLoad: a.icu_training_load ? Math.round(a.icu_training_load) : (a.training_load ? Math.round(a.training_load) : null)
         };
       }).reverse();
 
-      state.integrations.recentActivities = parsedActs.slice(0, 12);
-      const latestStrength = parsedActs.find((a) => a.category === 'strength');
+      state.integrations.recentActivities = parsedActs.slice(0, 45);
+      const latestStrength = parsedActs.find((a) => a.category === 'strength' || a.category === 'lpo' || a.category === 'crossfit');
       const latestCardio = parsedActs.find((a) => a.category === 'cardio');
       if (latestStrength) {
         state.integrations.lastStrengthMinutes = latestStrength.durationMinutes;
@@ -1935,12 +2352,23 @@ function normalizeStrongBaseByDay(rawByDay) {
 }
 
 /**
- * Resolves the exact Strong Base mobility protocol for a given calendar day (SEG..DOM).
- * Uses day-specific Strong Base plan when available, falling back to upper/lower only for legacy entries.
+ * Resolves the exact Strong Base mobility protocol for a given calendar day (SEG–SEX only;
+ * strictly fixed to the week the Strong Base PDF belongs to — NEVER repeats last week's Strong Base on next week!).
+ * On Sáb/Dom returns null so the weekend UI displays pending SEG–SEX Strong Base days to pick from!
  */
 export function getStrongBaseWarmupForDay(sb, dayKey, templateId = '') {
   if (!sb) return null;
   const wd = getWeekdayFromKey(dayKey);
+  if (wd === 'SAB' || wd === 'DOM') return null;
+
+  // Enforce fixed week: if Strong Base has weekMondayISO and dayKey belongs to a DIFFERENT week, don't leak it!
+  if (sb.weekMondayISO && dayKey && dayKey.length === 10) {
+    const dayMonday = getMondayISO(parseLocalISO(dayKey));
+    if (dayMonday !== sb.weekMondayISO && !sb.manualOverrideAllWeeks) {
+      return null;
+    }
+  }
+
   const dayData = sb.byDay?.[wd];
   if (dayData && Array.isArray(dayData.items) && dayData.items.length > 0) {
     const subTitle = dayData.title ? ` — ${dayData.title}` : '';
@@ -1950,7 +2378,6 @@ export function getStrongBaseWarmupForDay(sb, dayKey, templateId = '') {
     };
   }
 
-  // Fallback for older plans without byDay split
   const isLower = templateId === 'TREINO_C';
   const fallbackItems = isLower
     ? (sb.lowerMobility?.length ? sb.lowerMobility : sb.upperMobility)
@@ -1963,6 +2390,39 @@ export function getStrongBaseWarmupForDay(sb, dayKey, templateId = '') {
     };
   }
   return null;
+}
+
+/**
+ * For Saturday/Sunday: returns Strong Base routines from SEG–SEX of the same week
+ * that have NOT been marked as done yet, so the athlete can pick one to make up on the weekend!
+ */
+export function getPendingStrongBaseDays(state, referenceISO) {
+  const sb = state?.strongBaseActive;
+  if (!sb?.byDay) return [];
+  const mondayISO = referenceISO && referenceISO.length === 10
+    ? getMondayISO(parseLocalISO(referenceISO))
+    : getMondayISO(new Date());
+
+  const weekdays = ['SEG', 'TER', 'QUA', 'QUI', 'SEX'];
+  const pending = [];
+  weekdays.forEach((wd, offset) => {
+    const dayData = sb.byDay[wd];
+    if (!dayData || !Array.isArray(dayData.items) || dayData.items.length === 0) return;
+    const wdISO = addDaysISO(mondayISO, offset);
+    // Check if any draft on that weekday marked warmup.done === true
+    const alreadyDone = Object.entries(state.activeDrafts || {}).some(
+      ([k, d]) => k.startsWith(`${wdISO}__`) && d?.warmup?.done
+    );
+    if (!alreadyDone) {
+      pending.push({
+        weekday: wd,
+        iso: wdISO,
+        title: dayData.title || `Strong Base ${wd}`,
+        items: dayData.items
+      });
+    }
+  });
+  return pending;
 }
 
 export function refreshDraftsWithStrongBase(state) {
@@ -1981,14 +2441,16 @@ export function refreshDraftsWithStrongBase(state) {
 }
 
 /**
- * Saves a parsed Strong Base PDF mobility plan (day-by-day SEG–SEX + fallback) into the 6-month archive and activates it on Hoje!
+ * Saves a parsed Strong Base PDF mobility plan (fixed to current week Monday ISO) into the 6-month archive.
  */
 export function applyStrongBaseProtocol(state, parsed, pdfName = 'Strong Base.pdf') {
   if (!state.strongBaseArchive) state.strongBaseArchive = [];
   const byDay = normalizeStrongBaseByDay(parsed.byDay);
+  const nowDt = new Date();
   const entry = {
     id: `sb_${Date.now()}`,
-    addedAt: toLocalISO(new Date()),
+    addedAt: toLocalISO(nowDt),
+    weekMondayISO: getMondayISO(nowDt),
     pdfName,
     label: parsed.label || pdfName.replace(/\.pdf$/i, ''),
     summary: parsed.summary || '',
@@ -2000,7 +2462,6 @@ export function applyStrongBaseProtocol(state, parsed, pdfName = 'Strong Base.pd
   state.strongBaseArchive.unshift(entry);
   state.strongBaseActive = entry;
 
-  // Refresh warmups on EVERY cached day immediately using each day's exact weekday!
   refreshDraftsWithStrongBase(state);
 
   return entry;

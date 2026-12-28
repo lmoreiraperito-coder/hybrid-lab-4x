@@ -30,10 +30,20 @@ export const READINESS_OPTIONS = [
   { key: 'exausto', emoji: '🔴', label: 'Exausto', score: 28 }
 ];
 
+export const TECHNIQUE_PRESETS = [
+  '',
+  'Iso Regressiva 5-4-3-2-1',
+  'Método 21 (7+7+7)',
+  'Drop-set',
+  'Rest-Pause',
+  'Pausa 2s no pico'
+];
+
 function makeSets(count, weight = '', reps = 10, rir = '2') {
   return Array.from({ length: count }, (_, idx) => ({
     id: idx + 1,
     weight,
+    weight2: '',
     reps,
     rir,
     done: false
@@ -102,14 +112,15 @@ export const WORKOUT_TEMPLATES = {
       },
       {
         id: 'remada_articulada_uni',
-        name: 'Remada Articulada ou Baixa Unilateral',
+        name: 'Remada Articulada Unilateral',
         selectedVariationIdx: 0,
         variations: [
-          'Remada Articulada ou Baixa Unilateral',
+          'Remada Articulada Unilateral',
+          'Remada Baixa Unilateral (Polia)',
           'Remada Baixa no Triângulo (Unilateral)',
-          'Remada Baixa no Triângulo (bilateral)',
-          'Remada Serrote (Unilateral com halter)',
-          'Remada Peito Apoiado na Máquina (neutra)'
+          'Remada Baixa no Triângulo (Bilateral)',
+          'Remada Serrote (Halter)',
+          'Remada Peito Apoiado na Máquina'
         ],
         unit: 'kg',
         warmupCount: 1,
@@ -118,7 +129,7 @@ export const WORKOUT_TEMPLATES = {
         rest: "1'45\"",
         targetReps: 10,
         stepKg: 2.5,
-        note: 'Ref. anterior: 70 kg / 34 kg • cada variação mantém peso independente',
+        note: 'Cada variação guarda seu próprio peso em kg separadamente',
         sets: makeSets(3, '', 10, '2')
       },
       {
@@ -151,15 +162,16 @@ export const WORKOUT_TEMPLATES = {
           'Crucifixo Invertido com Halteres',
           'Face Pull na Polia Alta'
         ],
-        unit: 'placas',
+        unit: 'kg',
+        technique: 'Iso Regressiva 5-4-3-2-1',
         warmupCount: 0,
         pattern: 'Puxar',
         compound: false,
         rest: "1'15\"",
-        targetReps: 12,
-        stepKg: 1,
-        note: 'Ref. Cabo: 4 placas (5 kg/placa) • alterne unidade kg/placas se trocar p/ halter',
-        sets: makeSets(3, '', 12, '2')
+        targetReps: 15,
+        stepKg: 2.5,
+        note: '5 reps + 5s iso → 4 + 4s → 3 + 3s → 2 + 2s → 1 + 1s (peso manual em kg)',
+        sets: makeSets(3, '', 15, '1')
       },
       {
         id: 'encolhimento_halteres',
@@ -183,13 +195,15 @@ export const WORKOUT_TEMPLATES = {
       },
       {
         id: 'rosca_direta',
-        name: 'Rosca Direta (Polia ou Barra W)',
+        name: 'Rosca Direta na Polia',
         selectedVariationIdx: 0,
         variations: [
-          'Rosca Direta (Polia ou Barra W)',
+          'Rosca Direta na Polia',
+          'Rosca Direta com Barra W',
           'Rosca Direta com Halteres',
-          'Rosca Scott (Máquina ou Barra W)',
-          'Rosca na Polia 21 (7 inf. + 7 sup. + 7 comp.)'
+          'Rosca Scott Máquina',
+          'Rosca Scott Barra W',
+          'Rosca na Polia 21 (7+7+7)'
         ],
         unit: 'kg',
         warmupCount: 0,
@@ -198,7 +212,7 @@ export const WORKOUT_TEMPLATES = {
         rest: "1'15\"",
         targetReps: 10,
         stepKg: 2.5,
-        note: 'Ref. Polia: 70 kg / Barra W: 15 kg • Polia 21 = 7 metade inf. + 7 metade sup. + 7 completas',
+        note: 'Polia 21 = 7 metade inf. + 7 metade sup. + 7 completas',
         sets: makeSets(3, '', 10, '1')
       },
       {
@@ -207,9 +221,10 @@ export const WORKOUT_TEMPLATES = {
         selectedVariationIdx: 0,
         variations: [
           'Rosca Martelo (Halteres)',
-          'Rosca Martelo na Polia com Corda',
+          'Rosca Martelo na Polia (Corda)',
           'Rosca com Barra H',
-          'Rosca Inversa (Polia ou Barra W)'
+          'Rosca Inversa na Polia',
+          'Rosca Inversa com Barra W'
         ],
         unit: 'kg',
         warmupCount: 0,
@@ -218,7 +233,7 @@ export const WORKOUT_TEMPLATES = {
         rest: "1'15\"",
         targetReps: 12,
         stepKg: 2,
-        note: 'Ref. calibrada: 14 kg halter • escolha 0 (Direto) ou 1 (Reconh.) no aquecimento',
+        note: 'Ref. calibrada: 14 kg halter • cada variação guarda seu peso',
         sets: makeSets(3, '', 12, '1')
       },
       {
@@ -227,7 +242,8 @@ export const WORKOUT_TEMPLATES = {
         selectedVariationIdx: 0,
         variations: [
           'Core: Abdominal Infra Paralela + Hollow Hold',
-          'Infra no Chão ou Banco Declinado',
+          'Abdominal Infra no Chão',
+          'Abdominal Banco Declinado',
           'Abdominal Cross (High to Low)',
           'Bird Dog'
         ],
@@ -237,8 +253,8 @@ export const WORKOUT_TEMPLATES = {
         compound: false,
         rest: "1'00\"",
         targetReps: 15,
-        stepKg: 1,
-        note: '3×15 • alterne p/ placas ou kg se fizer na polia (marque tempo de Core+Mob. como Cardio no Garmin)',
+        stepKg: 2.5,
+        note: '3×15 • alterne p/ kg se usar carga (Core+Mob. = Cardio no Garmin)',
         sets: makeSets(3, '', 15, '2')
       }
     ]
@@ -264,11 +280,12 @@ export const WORKOUT_TEMPLATES = {
     exercises: [
       {
         id: 'supino_inclinado_halteres',
-        name: 'Supino Inclinado (Halteres)',
+        name: 'Supino Inclinado com Halteres 30°',
         selectedVariationIdx: 0,
         variations: [
-          'Supino Inclinado (Halteres)',
-          'Supino Inclinado Barra Livre ou Smith',
+          'Supino Inclinado com Halteres 30°',
+          'Supino Inclinado Barra Livre',
+          'Supino Inclinado Barra Smith',
           'Supino Inclinado Articulado (Máquina)',
           'Crucifixo Inclinado com Halteres'
         ],
@@ -279,17 +296,18 @@ export const WORKOUT_TEMPLATES = {
         rest: "2'00\"",
         targetReps: 10,
         stepKg: 2,
-        note: 'Ref. calibrada: 30 kg halter (última 38 kg) • alimente seu peso na 1ª execução',
+        note: 'Barra Livre e Smith separados — cada variação guarda seu peso em kg',
         sets: makeSets(4, '', 10, '2')
       },
       {
         id: 'supino_reto',
-        name: 'Supino Reto (Barra ou Halteres)',
+        name: 'Supino Reto Barra Livre',
         selectedVariationIdx: 0,
         variations: [
-          'Supino Reto (Barra ou Halteres)',
-          'Supino Reto na Máquina Articulada',
-          'Supino Reto no Smith',
+          'Supino Reto Barra Livre',
+          'Supino Reto com Halteres',
+          'Supino Reto Máquina Articulada',
+          'Supino Reto Barra Smith',
           'Flexão de Braços com sobrecarga'
         ],
         unit: 'kg',
@@ -299,7 +317,7 @@ export const WORKOUT_TEMPLATES = {
         rest: "2'00\"",
         targetReps: 10,
         stepKg: 2.5,
-        note: 'Ref. anterior: 90 kg barra / 40 kg halteres',
+        note: 'Barra, Halteres e Smith com pesos independentes',
         sets: makeSets(4, '', 10, '2')
       },
       {
@@ -308,7 +326,8 @@ export const WORKOUT_TEMPLATES = {
         selectedVariationIdx: 0,
         variations: [
           'Paralelas (Parallel Dips)',
-          'Supino Declinado (Barra ou Halteres)',
+          'Supino Declinado Barra Livre',
+          'Supino Declinado com Halteres',
           'Mergulho na Máquina',
           'Crossover de Cima para Baixo'
         ],
@@ -332,14 +351,14 @@ export const WORKOUT_TEMPLATES = {
           'Crucifixo Reto com Halteres',
           'Crossover de Baixo para Cima'
         ],
-        unit: 'placas',
+        unit: 'kg',
         warmupCount: 0,
         pattern: 'Empurrar',
         compound: false,
         rest: "1'15\"",
         targetReps: 12,
-        stepKg: 1,
-        note: 'Polia em placas (5 kg/placa) • Ref. anterior: 40 kg (8 placas)',
+        stepKg: 2.5,
+        note: 'Peso direto em kg (manual conforme a polia da academia)',
         sets: makeSets(3, '', 12, '2')
       },
       {
@@ -372,14 +391,14 @@ export const WORKOUT_TEMPLATES = {
           'Elevação Lateral na Máquina',
           'Elevação Lateral Unilateral inclinado'
         ],
-        unit: 'placas',
+        unit: 'kg',
         warmupCount: 0,
         pattern: 'Empurrar',
         compound: false,
         rest: "1'15\"",
         targetReps: 12,
         stepKg: 1,
-        note: 'Polia: 3 placas (5 kg/placa) • Halteres calibrado: 12 kg (troque unidade p/ kg)',
+        note: 'Peso manual em kg • Halteres ref.: 12 kg',
         sets: makeSets(4, '', 12, '1')
       },
       {
@@ -389,8 +408,9 @@ export const WORKOUT_TEMPLATES = {
         variations: [
           'Tríceps Testa na Polia',
           'Tríceps Francês na Polia',
-          'Tríceps Testa com Barra W ou Halteres',
-          'Tríceps Francês Unilateral com Halter'
+          'Tríceps Testa com Barra W',
+          'Tríceps Testa com Halteres',
+          'Tríceps Francês Unilateral (Halter)'
         ],
         unit: 'kg',
         warmupCount: 0,
@@ -432,14 +452,14 @@ export const WORKOUT_TEMPLATES = {
           'Plank Toe Touch / Mountain Climber',
           'Roda Abdominal'
         ],
-        unit: 'placas',
+        unit: 'kg',
         warmupCount: 0,
         pattern: 'Core',
         compound: false,
         rest: "1'00\"",
         targetReps: 15,
-        stepKg: 1,
-        note: 'Use placas/kg na polia ou Peso Corp. na prancha/supra',
+        stepKg: 2.5,
+        note: 'Peso em kg na polia ou alterne p/ Peso Corp. na prancha/supra',
         sets: makeSets(3, '', 15, '2')
       }
     ]
@@ -489,8 +509,9 @@ export const WORKOUT_TEMPLATES = {
         selectedVariationIdx: 0,
         variations: [
           'Leg Press 45°',
-          'Leg Press Horizontal ou Articulado',
-          'Afundo / Passada com Halteres',
+          'Leg Press Horizontal',
+          'Leg Press Articulado',
+          'Afundo com Halteres',
           'Agachamento Búlgaro'
         ],
         unit: 'kg',
@@ -530,6 +551,7 @@ export const WORKOUT_TEMPLATES = {
         variations: [
           'Cadeira Extensora',
           'Cadeira Extensora Unilateral',
+          'Cadeira Extensora (Uni + Bilat)',
           'Sissy Squat'
         ],
         unit: 'kg',
@@ -539,7 +561,7 @@ export const WORKOUT_TEMPLATES = {
         rest: "1'30\"",
         targetReps: 12,
         stepKg: 5,
-        note: 'Ref. anterior: 100 kg • pausa de 1s no pico',
+        note: 'Use o botão "⚡ Uni+Bilat" para 2 campos de carga (ex.: 27 kg + 50 kg)',
         sets: makeSets(3, '', 12, '1')
       },
       {
@@ -548,7 +570,9 @@ export const WORKOUT_TEMPLATES = {
         selectedVariationIdx: 0,
         variations: [
           'Cadeira Flexora',
-          'Mesa Flexora (bilateral ou unilateral)',
+          'Mesa Flexora Bilateral',
+          'Mesa Flexora Unilateral',
+          'Mesa Flexora (Uni + Bilat)',
           'Flexora em Pé Unilateral',
           'Flexão Nórdica'
         ],
@@ -559,17 +583,18 @@ export const WORKOUT_TEMPLATES = {
         rest: "1'30\"",
         targetReps: 10,
         stepKg: 2.5,
-        note: 'Ref. Cadeira: 78 kg • Mesa Flexora calibrada: 54 kg',
+        note: 'Use "⚡ Uni+Bilat" quando emendar unilateral + bilateral (ex.: 22,5 + 45 kg)',
         sets: makeSets(3, '', 10, '1')
       },
       {
         id: 'elevacao_pelvica',
-        name: 'Elevação Pélvica (Barra ou Máquina)',
+        name: 'Elevação Pélvica com Barra',
         selectedVariationIdx: 0,
         variations: [
-          'Elevação Pélvica (Barra ou Máquina)',
+          'Elevação Pélvica com Barra',
+          'Elevação Pélvica na Máquina',
           'Elevação Pélvica Unilateral',
-          'Cadeira Abdutora (124kg)',
+          'Cadeira Abdutora',
           'Coice na Polia'
         ],
         unit: 'kg',
@@ -579,15 +604,16 @@ export const WORKOUT_TEMPLATES = {
         rest: "2'00\"",
         targetReps: 10,
         stepKg: 5,
-        note: 'Ref. anterior: 120 kg • pausa 1s na extensão',
+        note: 'Barra e Máquina separadas — cada variação guarda sua carga',
         sets: makeSets(3, '', 10, '2')
       },
       {
         id: 'panturrilha_em_pe',
-        name: 'Panturrilha em Pé (Smith ou Leg Press)',
+        name: 'Panturrilha em Pé no Smith',
         selectedVariationIdx: 0,
         variations: [
-          'Panturrilha em Pé (Smith ou Leg Press)',
+          'Panturrilha em Pé no Smith',
+          'Panturrilha no Leg Press',
           'Panturrilha na Máquina em Pé',
           'Panturrilha Unilateral no Degrau'
         ],
@@ -598,7 +624,7 @@ export const WORKOUT_TEMPLATES = {
         rest: "1'00\"",
         targetReps: 15,
         stepKg: 5,
-        note: 'Ref. anterior: 240 kg • extensão completa',
+        note: 'Smith e Leg Press separados — extensão completa',
         sets: makeSets(4, '', 15, '1')
       },
       {
@@ -630,14 +656,14 @@ export const WORKOUT_TEMPLATES = {
           'Abdominal Oblíquo no Chão',
           'Woodchopper na polia média'
         ],
-        unit: 'placas',
+        unit: 'kg',
         warmupCount: 0,
         pattern: 'Core',
         compound: false,
         rest: "1'00\"",
         targetReps: 15,
-        stepKg: 1,
-        note: 'Polia em placas/kg ou Peso Corp. no chão (3×15)',
+        stepKg: 2.5,
+        note: 'Peso em kg na polia ou alterne p/ Peso Corp. no chão (3×15)',
         sets: makeSets(3, '', 15, '2')
       }
     ]
@@ -799,54 +825,43 @@ export const WORKOUT_TEMPLATES = {
 export const BUILTIN_DOCS = [
   {
     id: 'doc_guia_completo_app',
-    name: '📖 Guia Completo do App & Novidades (v2.2.0)',
+    name: '📖 Guia Completo do App & Novidades (v3.0.0)',
     category: 'Resumo do App',
     isBuiltIn: true,
     sizeLabel: 'Atualizado',
-    addedAt: '2026-12-18',
-    content: `HYBRID LAB • 4X — GUIA COMPLETO & REGRAS ATIVAS (v2.2.0)
+    addedAt: '2026-12-28',
+    content: `HYBRID LAB • 4X — GUIA COMPLETO & NOVIDADES (v3.0.0)
 
 ========================================
-1. ABA HOJE (SEU TREINO DO DIA)
+1. VISUAL APPLE CLEAN LIGHT (3 ABAS)
 ========================================
-• Trocar / Antecipar Treino (🔀 / ⏩):
-  - Em dias de força: troque A/B/C e o app remaneja o substituído automaticamente na fila.
-  - No Sábado ou Domingo: antecipe a musculação de segunda-feira para sábado (mantendo o LPO 09h como 2ª sessão!) escolhendo deixar segunda livre ou seguir a fila.
-• Ações Rápidas: ⏭️ Adiar, 🔄 Consolidar (Full Body) e 🔄 Trocar dia do CrossFit. (Modo Rápido removido — use "⏭️ Não fiz" nos exercícios!)
-• Régua de Calendário: arraste para ver 7 dias passados e 14 dias futuros (sincronizado com a data real).
-• Strong Base / Mobilidade (caixa amarela): separada dia por dia (SEG a SEX) via IA, com botões ✓ (feito) e "Não fiz".
+• Barra inferior em pílula flutuante com 3 abas: Hoje | Radar | Acervo.
+• Fila Flutuante acessível direto pelo botão 📋 Fila no topo da aba Hoje.
+• Cards de atividades sincronizadas do Garmin (⌚ Garmin • Sincronizado) aparecem automaticamente no dia com Distância, Duração, Pace, FC Média e Carga!
+
+========================================
+2. ABA HOJE (SEU TREINO DO DIA)
+========================================
+• Trocar / ⏪ Antecipar Treino: troque A/B/C ou antecipe musculação (ex.: segunda → sábado, mantendo LPO 09h como 2ª sessão).
+• 🔄 Consolidar: abre uma janela para você escolher exatamente quais 2 treinos juntar (A+B, A+C ou B+C).
+• Strong Base fixa por semana (SEG–SEX): não repete a semana anterior automaticamente; no Sábado/Domingo lista os dias pendentes de SEG–SEX para você repor.
+• CrossFit & LPO: fixos por data/semana (não entram na Fila Flutuante).
 • Cartões de Exercício:
-  - Toque para abrir/recolher; setas ↑ ↓ reordenam o exercício na hora.
-  - Principal ▾: escolha a variação manualmente (cada variação guarda seu próprio peso separado; se ainda não tiver carga, começa em branco).
-  - ⚖ Unidade & Placas: escolha kg, Peso Corporal ou Placas com peso configurável por academia (1,25 kg / 2,5 kg / 5 kg / 7 kg / 7,5 kg / 10 kg ou livre) — o app converte para kg reais nos gráficos!
-  - Aquecimento Flexível: escolha 0 (Direto), 1 (Reconh. ~65%) ou 2 (Aq1 ~50% + Aq2 ~75%) + botão ↻ %.
-  - ⏭️ Não fiz: pula o exercício sem entrar no gráfico nem no Radar e sem travar os 100%.
-• ＋ Adicionar Exercício (Força): escolha entre exercícios já existentes na sua ficha ou digite um novo — o Padrão de Movimento é detectado automaticamente!
-• Concluir Treino: check-out 100% manual (ou ⌚ Puxar Garmin), Prontidão, PSE e dores articulares. Após concluir, todos os ✓ e cargas ficam salvos e visíveis no dia!
+  - Só peso em kg (ou Peso Corporal no Core) — simples e direto.
+  - RIR com opção 0 (falha): 0 | 1 | 2 | 3 | R+.
+  - ⚡ Uni + Bilat: 2 campos de peso lado a lado na mesma série (ex.: 27 kg unilateral + 50 kg bilateral na Extensora ou Mesa Flexora).
+  - 🎯 Técnica Especial: Iso Regressiva 5-4-3-2-1 (já marcada no Crucifixo Invertido no Cabo), Método 21, Drop-set ou personalizada.
+  - 🔗 Conjugar (Bi-set): acopla visualmente 2 exercícios juntos mantendo cargas independentes.
+  - Principal ▾ (Variações): todos os "ou" foram separados (incluindo Supino Inclinado Barra Livre vs. Smith), com opção de ✏️ Renomear e ＋ Criar nova variação!
+  - ＋ Adicionar Exercício: busca ao vivo (autocomplete) ao digitar, Padrão automático, ID próprio sem conflitos e botão 🗑️ Excluir.
 
 ========================================
-2. OUTRAS ABAS & PAINEL LM (ÍCONE LM ⚙)
+3. ABA RADAR & PERFORMANCE + ACERVO
 ========================================
-• Fila Flutuante: sequência ABC 5x (SEG–SEX), LPO Fixo (TER 17h + SÁB 09h com calculadora de 60%–95% do PR) e CrossFit paralelo (sem penalizar o Radar).
-• Evolução:
-  - Geral: gráfico multi-linhas colorido (Verde = Musculação, Âmbar = LPO, Roxo = CrossFit, Azul = Cardio).
-  - Por Exercício: Musculação, LPO e CrossFit entram automaticamente, cada um na sua cor!
-• Radar: teia articular (Lombar, Joelho D, Cotovelo D, Tríceps E, Ombro D) + volume semanal.
-• Acervo:
-  - Quadro da Semana (Prints): limpeza automática após 8 dias + ✨ Ler Prints com IA.
-  - Diário de CrossFit: busca permanente + 📄 Gerar PDF estilo planilha.
-  - Planilhas & PDFs: Strong Base com ✨ IA (lê SEG–SEX e guarda no banco de 6 meses).
-• Painel LM (ícone LM ⚙ no topo):
-  - Ciclo 8 Semanas (virada auto segunda-feira, voltar p/ Sem. 1 ou reiniciar).
-  - ✈️ Modo Viagem (congela fila e PRs; >5 dias fora ativa Readaptação -10%).
-  - Exportar / Restaurar Backup (.json) + Garmin/Intervals.icu + Chave IA Gemini (tudo salvo apenas no seu iPhone).
-
-========================================
-3. ÚLTIMAS VERSÕES
-========================================
-• v2.2.0: Exercícios existentes + Padrão automático em ＋ Força, ⏩ Antecipar Treino (Sáb/Dom), remoção do Modo Rápido e Gráfico de Evolução colorido por modalidade.
-• v2.1.1: Hospedagem definitiva gratuita no GitHub Pages + README e este Guia no Acervo.
-• v2.1.0: Peso por placa configurável, botão "Não fiz" nos exercícios e Strong Base, manutenção dos ✓ após concluir treino e botão "🔀 Trocar Treino".`
+• Calendário Mensal com bolinhas coloridas (Musculação, CrossFit, LPO, Corrida/Natação) + % de Adesão.
+• Gráfico de Evolução (Geral colorido e Por Exercício) com seletor Dia | Semana | Mês.
+• Volume Semanal & PSE (barras + curva de esforço) + Saúde Articular & Radar (teia).
+• Acervo: progresso da Base Strong Base (6 meses), Quadro da Semana (prints com IA e limpeza em 8 dias) e Diário de CrossFit recolhível (toque para abrir o WOD completo).`
   },
   {
     id: 'doc_fila_flutuante',
@@ -1044,6 +1059,12 @@ export function createInitialState() {
 
     selectedEvolutionExercise: 'stiff_rdl',
     evolutionViewMode: 'geral',
+    evolutionGranularity: 'week',
+    calendarYear: now.getFullYear(),
+    calendarMonth: now.getMonth(),
+    consolidatedPair: ['TREINO_A', 'TREINO_B'],
+    customExerciseMeta: {},
+    expandedCfArchiveIds: {},
     lastUpdatedDate: todayISO,
     lastWeekMondayISO: getMondayISO(now),
     weekSnapshots: {}

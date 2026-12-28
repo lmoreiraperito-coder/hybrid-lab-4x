@@ -212,6 +212,88 @@ export function renderMultiLineChartSVG(weekLabels = [], seriesList = []) {
 }
 
 /**
+ * Renders Volume Semanal (Stacked Strength + Core sets) & PSE Curve Combo Chart (Photo 2!)
+ */
+export function renderVolumePseComboSVG(rows = []) {
+  const width = 340;
+  const height = 175;
+  const padL = 16;
+  const padR = 16;
+  const padT = 26;
+  const padB = 30;
+  const plotW = width - padL - padR;
+  const plotH = height - padT - padB;
+
+  const hasAny = rows.some((r) => r.strengthSets > 0 || r.coreSets > 0 || r.avgPse !== null);
+  if (!hasAny) {
+    return `<div class="muted" style="text-align:center;padding:24px 0;">Conclua treinos com check-out de PSE para visualizar o Volume Semanal & PSE.</div>`;
+  }
+
+  const maxSets = Math.max(20, ...rows.map((r) => (r.strengthSets || 0) + (r.coreSets || 0)));
+  const count = Math.max(1, rows.length);
+  const slotW = plotW / count;
+  const barW = Math.min(34, slotW * 0.54);
+
+  const barsHtml = rows
+    .map((r, idx) => {
+      const cx = padL + slotW * idx + slotW / 2;
+      const total = (r.strengthSets || 0) + (r.coreSets || 0);
+      const totalH = (total / maxSets) * (plotH * 0.82);
+      const strH = (r.strengthSets / Math.max(1, total)) * totalH;
+      const coreH = totalH - strH;
+      const yBottom = padT + plotH;
+      const yStr = yBottom - strH;
+      const yCore = yStr - coreH;
+
+      return `
+        <g>
+          ${total > 0 ? `
+            <rect x="${(cx - barW / 2).toFixed(1)}" y="${yCore.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, coreH + strH).toFixed(1)}" rx="6" fill="#93C5FD" />
+            <rect x="${(cx - barW / 2).toFixed(1)}" y="${yStr.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, strH).toFixed(1)}" rx="4" fill="#1D4ED8" />
+          ` : `
+            <rect x="${(cx - barW / 2).toFixed(1)}" y="${(yBottom - 6).toFixed(1)}" width="${barW.toFixed(1)}" height="6" rx="3" fill="#E2E8F0" />
+          `}
+          <text x="${cx.toFixed(1)}" y="${height - 8}" text-anchor="middle" font-size="10" font-weight="600" fill="#64748B">${r.label}</text>
+        </g>
+      `;
+    })
+    .join('');
+
+  const psePts = rows
+    .map((r, idx) => {
+      if (r.avgPse === null || r.avgPse === undefined) return null;
+      const cx = padL + slotW * idx + slotW / 2;
+      const y = padT + plotH - (Math.min(10, Math.max(0, r.avgPse)) / 10) * (plotH * 0.88);
+      return { cx, y, val: r.avgPse };
+    })
+    .filter(Boolean);
+
+  const psePath = psePts.length >= 2
+    ? psePts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.cx.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')
+    : '';
+
+  const pseDots = psePts
+    .map(
+      (p) => `
+        <g>
+          <circle cx="${p.cx.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.2" fill="#0F172A" stroke="#FFFFFF" stroke-width="1.8" />
+          <text x="${p.cx.toFixed(1)}" y="${(p.y - 8).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="800" fill="#0F172A">${String(p.val).replace('.', ',')}</text>
+        </g>
+      `
+    )
+    .join('');
+
+  return `
+    <svg viewBox="0 0 ${width} ${height}" width="100%" style="display:block;overflow:visible;" role="img" aria-label="Volume Semanal e PSE Médio">
+      <line x1="${padL}" y1="${padT + plotH}" x2="${width - padR}" y2="${padT + plotH}" stroke="#E2E8F0" stroke-width="1" />
+      ${barsHtml}
+      ${psePath ? `<path d="${psePath}" fill="none" stroke="#0F172A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />` : ''}
+      ${pseDots}
+    </svg>
+  `;
+}
+
+/**
  * Renders the 5-axis Radar (Spider) Chart: Stress vs. Articular Recovery
  */
 export function renderRadarChartSVG(axes) {

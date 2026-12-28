@@ -26,16 +26,26 @@ export function renderAcervoTab(state, userItems = [], printThumbUrls = {}) {
       )
     : archive;
 
+  const sbCount = (state.strongBaseArchive || []).length;
+  const sbPct = Math.min(100, Math.round((sbCount / 24) * 100));
+
   return `
     <div class="tab-view">
-      <section class="card-dark">
-        <div class="row-between">
-          <div>
-            <div class="section-label" style="color:#93C5FD;">Biblioteca Offline • IndexedDB</div>
-            <h2 class="card-title">📚 Acervo de Treino</h2>
-            <p class="card-sub">Prints da semana do CrossFit (comprimidos) + Planilha Strong Base e PDFs.</p>
-          </div>
-          <span class="badge badge-dark-emerald" style="white-space:nowrap;">${totalSize} • Leve</span>
+      <!-- Base Strong Base Progress Card (Photo 1 Apple Clean Light aesthetic) -->
+      <section class="card">
+        <div class="row-between" style="margin-bottom:6px;">
+          <div style="font-size:14.5px;font-weight:800;color:#0F172A;">📅 Base Strong Base: ${sbCount}/24 Semanas</div>
+          <span style="font-size:13px;font-weight:800;color:#1D4ED8;">${sbPct}%</span>
+        </div>
+        <div class="progress-track light" style="margin-bottom:10px;">
+          <div class="progress-fill" style="width:${Math.max(sbCount > 0 ? 6 : 0, sbPct)}%"></div>
+        </div>
+        <div class="row-between" style="gap:8px;flex-wrap:wrap;">
+          <span class="badge badge-slate">📚 ${totalSize} offline • ${pdfDocs.length} PDFs • ${cfPrints.length} prints</span>
+          <label class="btn btn-sm btn-primary" style="cursor:pointer;white-space:nowrap;">
+            ＋ Importar PDF Strong Base
+            <input type="file" id="pdf-upload-input" accept="application/pdf,.pdf" style="display:none;" />
+          </label>
         </div>
       </section>
 
@@ -112,21 +122,37 @@ export function renderAcervoTab(state, userItems = [], printThumbUrls = {}) {
             ${filteredArchive
               .map((w) => {
                 const dateBr = w.date && w.date.length >= 10 ? `${w.date.slice(8, 10)}/${w.date.slice(5, 7)}/${w.date.slice(2, 4)}` : '-';
+                const isOpen = Boolean(state.expandedCfArchiveIds?.[w.id]);
                 return `
-                  <div style="background:var(--surface-alt);border:1px solid var(--border);border-radius:12px;padding:11px;">
-                    <div class="row-between" style="margin-bottom:4px;">
-                      <div style="font-weight:800;font-size:13.5px;color:#0F172A;">${escapeHtml(w.title || 'WOD CrossFit')}</div>
-                      <span class="muted" style="font-weight:700;">${dateBr} • Sem.${w.week || 1}</span>
-                    </div>
-                    <div style="white-space:pre-wrap;font-size:12.5px;line-height:1.45;color:#334155;">${escapeHtml(w.description)}</div>
-                    <div class="row-between" style="margin-top:7px;">
-                      <div style="display:flex;gap:5px;flex-wrap:wrap;">
-                        ${w.score ? `<span class="badge badge-emerald">🏆 ${escapeHtml(w.score)}</span>` : ''}
-                        ${w.durationMin ? `<span class="badge badge-violet">⏱ ${escapeHtml(w.durationMin)} min</span>` : ''}
-                        ${w.pse ? `<span class="badge badge-slate">PSE ${escapeHtml(w.pse)}/10</span>` : ''}
+                  <div style="background:var(--surface-alt);border:1px solid var(--border);border-radius:12px;padding:10px 12px;">
+                    <button
+                      type="button"
+                      data-action="toggle-cf-archive-item"
+                      data-id="${w.id}"
+                      style="width:100%;border:none;background:transparent;padding:0;text-align:left;cursor:pointer;"
+                    >
+                      <div class="row-between" style="gap:6px;">
+                        <div style="font-weight:800;font-size:13.5px;color:#0F172A;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                          ${escapeHtml(w.title || 'WOD CrossFit')}
+                        </div>
+                        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+                          <span class="muted" style="font-weight:700;font-size:11px;">${dateBr}</span>
+                          <span style="color:#64748B;font-size:13px;">${isOpen ? '▴' : '▾'}</span>
+                        </div>
                       </div>
-                      <button type="button" class="mini-link-btn danger" style="padding:2px 6px;" data-action="delete-archive-cf" data-id="${w.id}" title="Apagar do histórico">✕</button>
-                    </div>
+                      <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:5px;">
+                        ${w.score ? `<span class="badge badge-emerald" style="padding:2px 7px;font-size:10px;">🏆 ${escapeHtml(w.score)}</span>` : ''}
+                        ${w.durationMin ? `<span class="badge badge-violet" style="padding:2px 7px;font-size:10px;">⏱ ${escapeHtml(w.durationMin)} min</span>` : ''}
+                        ${w.pse ? `<span class="badge badge-slate" style="padding:2px 7px;font-size:10px;">PSE ${escapeHtml(w.pse)}/10</span>` : ''}
+                        ${!isOpen && !w.score ? `<span class="muted" style="font-size:11px;">Toque para abrir o WOD completo</span>` : ''}
+                      </div>
+                    </button>
+                    ${isOpen ? `
+                      <div style="white-space:pre-wrap;font-size:12.5px;line-height:1.45;color:#334155;margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);">${escapeHtml(w.description)}</div>
+                      <div style="display:flex;justify-content:flex-end;margin-top:6px;">
+                        <button type="button" class="mini-link-btn danger" style="padding:2px 6px;" data-action="delete-archive-cf" data-id="${w.id}" title="Apagar do histórico">🗑️ Apagar</button>
+                      </div>
+                    ` : ''}
                   </div>
                 `;
               })
@@ -148,7 +174,7 @@ export function renderAcervoTab(state, userItems = [], printThumbUrls = {}) {
           </div>
           <label class="btn btn-sm btn-soft-cobalt" style="cursor:pointer;white-space:nowrap;">
             ＋ PDF
-            <input type="file" id="pdf-upload-input" accept="application/pdf,.pdf" style="display:none;" />
+            <input type="file" id="pdf-upload-input-2" accept="application/pdf,.pdf" style="display:none;" />
           </label>
         </div>
 
