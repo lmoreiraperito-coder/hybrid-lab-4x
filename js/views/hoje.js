@@ -7,6 +7,7 @@ import {
   getDayPlan,
   getWeekdayFromKey,
   getPendingStrongBaseDays,
+  getRecordedDayWorkoutSummary,
   getLpoTimeForDay,
   formatShortDateLabel,
   unitLabel,
@@ -218,8 +219,59 @@ export function renderHojeTab(state, userItems = [], printThumbUrls = {}) {
     : '';
 
   // Clean White Workout Hero Card (Apple Clean Light — Photo 3!)
+  // If draft is empty (e.g. past ad-hoc Sunday workout), reconstruct directly from permanent sessionLogs + exerciseHistory!
+  const recordedPast = (!draft || (draft.exercises?.length === 0 && !isCrossfitView && !isLpoView))
+    ? getRecordedDayWorkoutSummary(state, dayKey)
+    : null;
+
   let workoutBlockHtml = '';
-  if (!draft) {
+  if (!draft && recordedPast) {
+    const mainLog = recordedPast.logs[recordedPast.logs.length - 1];
+    workoutBlockHtml = `
+      <section class="workout-hero" style="border-left:4px solid #10B981;">
+        <div class="hero-top-tags">
+          <span class="badge badge-emerald">✓ Treino Concluído • ${selectedShort}</span>
+          ${mainLog?.pse ? `<span class="badge badge-slate">PSE ${mainLog.pse}/10</span>` : ''}
+        </div>
+        <h1>${escapeHtml(mainLog?.workoutName || 'TREINO REALIZADO')}</h1>
+        <p class="workout-hero-goal">
+          ${mainLog ? `⏱️ ${mainLog.durationMinutes} min • ${mainLog.setsCompleted || recordedPast.exercises.length} séries concluídas` : `${recordedPast.exercises.length} exercícios registrados neste dia`}
+        </p>
+        <div class="progress-track">
+          <div class="progress-fill emerald" style="width:100%"></div>
+        </div>
+      </section>
+
+      ${recordedPast.exercises.length > 0 ? `
+        <section class="card">
+          <div class="row-between" style="margin-bottom:8px;">
+            <div>
+              <div class="section-label" style="margin-bottom:1px;color:#047857;">Histórico Salvo • ${selectedShort}</div>
+              <h3 class="card-title" style="font-size:15px;">✓ Exercícios Realizados (${recordedPast.exercises.length})</h3>
+            </div>
+            <button type="button" class="mini-link-btn" data-action="open-add-exercise" data-mode="strength">＋ Adicionar</button>
+          </div>
+          <div class="stack-sm">
+            ${recordedPast.exercises
+              .map(
+                (ex) => `
+                  <div class="pdf-item" style="background:#F7FEFB;border-color:rgba(16,185,129,0.35);">
+                    <div class="ex-order-badge done" style="width:26px;height:26px;font-size:12px;">✓</div>
+                    <div class="pdf-info">
+                      <div class="pdf-title">${escapeHtml(ex.name)}</div>
+                      <div class="pdf-meta">
+                        ${ex.weight > 0 ? `<strong>${formatKg(ex.weight)} kg</strong> × ${ex.reps} reps` : `${ex.reps} reps`} • RIR ${escapeHtml(ex.rir)}${ex.note ? ` • ${escapeHtml(ex.note)}` : ''}
+                      </div>
+                    </div>
+                  </div>
+                `
+              )
+              .join('')}
+          </div>
+        </section>
+      ` : ''}
+    `;
+  } else if (!draft) {
     workoutBlockHtml = `
       <section class="workout-hero">
         <div class="hero-top-tags">

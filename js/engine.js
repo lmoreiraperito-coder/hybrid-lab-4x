@@ -397,18 +397,15 @@ export function switchToCycleWeek(state, targetWeek, options = {}) {
   if (!options.isNewWeekRollover && state.weekSnapshots[targetKey]) {
     const snap = state.weekSnapshots[targetKey];
     state.queue.weekPlan = structuredClone(snap.weekPlan);
-    state.dailyCardios = structuredClone(snap.dailyCardios || {});
-    state.dailyCrossfits = structuredClone(snap.dailyCrossfits || {});
     state.queue.completedStrengthThisWeek = [...(snap.completedStrengthThisWeek || [])];
     state.queue.crossfitDoneThisWeek = Boolean(snap.crossfitDoneThisWeek);
   } else {
     state.queue.crossfitDoneThisWeek = false;
     state.queue.completedStrengthThisWeek = [];
     state.queue.weekPlan = createFreshWeekPlan(STRENGTH_SEQUENCE, state.queue.nextStrengthIndex);
-    state.dailyCardios = {};
-    state.dailyCrossfits = {};
   }
-  state.activeDrafts = {};
+  // NEVER wipe activeDrafts, dailyCardios, dailyCrossfits or dailyLpos on week rollover:
+  // they are keyed by exact ISO date (YYYY-MM-DD), so preserving them keeps every past workout intact!
   return clamped;
 }
 
@@ -1499,6 +1496,9 @@ export function completeWorkoutSession(state, dayKey, templateId, draft, checkou
   if (activeSlot === 'secondary') {
     dayPlan.secondaryStatus = 'done';
   } else {
+    if (templateId === 'EXTRA_STRENGTH' && dayPlan.primary === 'REST') {
+      dayPlan.primary = 'EXTRA_STRENGTH';
+    }
     dayPlan.status = 'done';
   }
   state.queue.datePlans[dayKey] = dayPlan;
@@ -2048,6 +2048,36 @@ export function getWeeklyVolumeAndPse(state) {
     });
   }
   return rows;
+}
+
+/**
+ * Reconstructs completed workout logs & individual exercises performed on any past date
+ * from permanent `sessionLogs` + `exerciseHistory` (so past days ALWAYS display what was done,
+ * even if an older week rollover had cleared `activeDrafts`!).
+ */
+export function getRecordedDayWorkoutSummary(state, dayKey) {
+  if (!dayKey || dayKey.length !== 10) return null;
+  const logs = (state.sessionLogs || []).filter((l) => String(l.date || '').slice(0, 10) === dayKey);
+  const catalog = state.exerciseCatalog || {};
+  const exercises = [];
+
+  Object.entries(state.exerciseHistory || {}).forEach(([exId, list]) => {
+    const dayHits = (list || []).filter((e) => String(e.date || '').slice(0, 10) === dayKey);
+    dayHits.forEach((hit) => {
+      exercises.push({
+        id: exId,
+        name: catalog[exId]?.name || exId.replace(/_/g, ' '),
+        category: catalog[exId]?.category || 'strength',
+        weight: Number(hit.weight || 0),
+        reps: hit.reps || 0,
+        rir: hit.rir || '-',
+        note: hit.note || ''
+      });
+    });
+  });
+
+  if (logs.length === 0 && exercises.length === 0) return null;
+  return { logs, exercises };
 }
 
 export function getRadarAnalytics(state) {
