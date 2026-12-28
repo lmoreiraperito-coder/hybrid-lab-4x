@@ -545,10 +545,12 @@ function openTravelDeactivateModal() {
 function openGarminSheet() {
   const integ = state.integrations || {};
   const connected = integ.garminViaIntervals && !!integ.intervalsApiKey;
-  const acts = integ.recentActivities || [];
-  const strengthActs = acts.filter((a) => a.category === 'strength');
+  const acts = [...(integ.recentActivities || [])].sort((a, b) =>
+    String(b.startDateTime || b.date || '').localeCompare(String(a.startDateTime || a.date || ''))
+  );
+  const strengthActs = acts.filter((a) => a.category === 'strength' || a.category === 'lpo' || a.category === 'crossfit');
   const cardioActs = acts.filter((a) => a.category === 'cardio');
-  const otherActs = acts.filter((a) => a.category !== 'strength' && a.category !== 'cardio');
+  const otherActs = acts.filter((a) => a.category !== 'strength' && a.category !== 'lpo' && a.category !== 'crossfit' && a.category !== 'cardio');
 
   const renderActRow = (a) => `
     <div class="pdf-item" style="padding:9px 11px;">
@@ -591,16 +593,16 @@ function openGarminSheet() {
         </div>
 
         <div class="card">
-          <div class="section-label" style="color:#047857;">⚡ Treinos de Força (Relógio)</div>
+          <div class="section-label" style="color:#047857;">⚡ Treinos de Força / LPO / CF (Relógio)</div>
           ${strengthActs.length > 0
-            ? `<div class="stack-sm">${strengthActs.slice(0, 4).map(renderActRow).join('')}</div>`
-            : `<p class="muted" style="margin:4px 0 0;">Nenhuma sessão de Força sincronizada ainda. Ao sincronizar, o tempo cronometrado preenche o botão "⌚ Puxar Garmin" no Check-out!</p>`}
+            ? `<div class="stack-sm">${strengthActs.slice(0, 8).map(renderActRow).join('')}</div>`
+            : `<p class="muted" style="margin:4px 0 0;">Nenhuma sessão de Força sincronizada ainda. Toque em <strong>🔄 Sincronizar</strong> acima!</p>`}
         </div>
 
         <div class="card">
           <div class="section-label" style="color:#1D4ED8;">🏃 Cardio • Core & Mobilidade (Relógio)</div>
           ${cardioActs.length > 0
-            ? `<div class="stack-sm">${cardioActs.slice(0, 4).map(renderActRow).join('')}</div>`
+            ? `<div class="stack-sm">${cardioActs.slice(0, 8).map(renderActRow).join('')}</div>`
             : `<p class="muted" style="margin:4px 0 0;">Suas sessões marcadas como "Cardio" no Garmin (Core + Mobilidade + Aquecimento) aparecem aqui automaticamente.</p>`}
         </div>
 
@@ -2845,6 +2847,19 @@ async function init() {
   rebuildPrintThumbUrls();
   renderAll();
   startLiveClock();
+
+  // Auto-sync Garmin silently on startup if connected and last sync was > 30 minutes ago!
+  if (state.integrations?.intervalsAthleteId && state.integrations?.intervalsApiKey) {
+    const lastMs = state.integrations.lastSyncAt ? new Date(state.integrations.lastSyncAt).getTime() : 0;
+    if (Date.now() - lastMs > 30 * 60 * 1000) {
+      syncWithIntervalsIcu(state)
+        .then(async () => {
+          await saveAppState(state);
+          renderAll();
+        })
+        .catch(() => {});
+    }
+  }
   if (purgedCount > 0) {
     showToast(`🧹 ${purgedCount} ${purgedCount === 1 ? 'print antigo (>8d) limpo' : 'prints antigos (>8d) limpos'} automaticamente!`, 4000);
   }

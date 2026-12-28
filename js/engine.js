@@ -2177,13 +2177,14 @@ export async function syncWithIntervalsIcu(state) {
     throw new Error('Preencha o Athlete ID e a API Key do Intervals.icu no Painel LM.');
   }
 
-  const today = new Date().toISOString().slice(0, 10);
-  const monthAgo = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+  const today = toLocalISO(new Date());
+  const tomorrow = addDaysISO(today, 1);
+  const monthAgo = addDaysISO(today, -35);
   const authHeader = 'Basic ' + btoa(`API_KEY:${apiKey}`);
 
-  // 1. Fetch latest wellness (sleep)
+  // 1. Fetch latest wellness (sleep) — sort explicitly by date descending so newest ALWAYS wins!
   const wellRes = await fetch(
-    `https://intervals.icu/api/v1/athlete/${encodeURIComponent(athleteId)}/wellness?oldest=${monthAgo}&newest=${today}`,
+    `https://intervals.icu/api/v1/athlete/${encodeURIComponent(athleteId)}/wellness?oldest=${monthAgo}&newest=${tomorrow}`,
     { headers: { Authorization: authHeader } }
   );
 
@@ -2192,7 +2193,10 @@ export async function syncWithIntervalsIcu(state) {
   }
 
   const wellnessList = await wellRes.json();
-  const latestWithSleep = [...(wellnessList || [])].reverse().find((w) => w.sleepSecs > 0);
+  const sortedWellness = [...(wellnessList || [])].sort((a, b) =>
+    String(b.id || '').localeCompare(String(a.id || ''))
+  );
+  const latestWithSleep = sortedWellness.find((w) => w.sleepSecs > 0);
   if (latestWithSleep) {
     const mins = Math.round(latestWithSleep.sleepSecs / 60);
     const h = Math.floor(mins / 60);
@@ -2201,9 +2205,9 @@ export async function syncWithIntervalsIcu(state) {
     state.athlete.sleepHours = Math.round((mins / 60) * 100) / 100;
   }
 
-  // 2. Fetch last 30 days of Garmin activities with rich metrics (distance, pace, HR, aerobic effect / load)
+  // 2. Fetch last 35 days of Garmin activities — sort EXPLICITLY newest-first by start_date_local!
   const actRes = await fetch(
-    `https://intervals.icu/api/v1/athlete/${encodeURIComponent(athleteId)}/activities?oldest=${monthAgo}&newest=${today}`,
+    `https://intervals.icu/api/v1/athlete/${encodeURIComponent(athleteId)}/activities?oldest=${monthAgo}&newest=${tomorrow}`,
     { headers: { Authorization: authHeader } }
   );
 
@@ -2219,52 +2223,61 @@ export async function syncWithIntervalsIcu(state) {
         return `${m}:${String(remS).padStart(2, '0')}`;
       };
 
-      const parsedActs = acts.map((a) => {
-        const rawType = String(a.type || a.sub_type || 'Workout');
-        const lower = `${rawType} ${a.name || ''}`.toLowerCase();
-        const isLpo = /\blpo\b|snatch|clean|olympic/.test(lower);
-        const isCrossfit = /crossfit|wod|hiit|metcon/.test(lower);
-        const isSwim = /swim|nata/.test(lower);
-        const isStrength = !isLpo && !isCrossfit && /weight|strength|muscul|forca|força/.test(lower);
-        const isCardio = !isStrength && !isLpo && !isCrossfit && /cardio|run|treadmill|esteira|swim|nata|bike|cycl|yoga|mobil|core|walk/.test(lower);
-        const secs = a.moving_time || a.elapsed_time || 0;
-        const distM = Number(a.distance || 0);
+      const parsedActs = acts
+        .filter((a) => !a.deleted)
+        .map((a) => {
+          const rawType = String(a.type || a.sub_type || 'Workout');
+          const lower = `${rawType} ${a.name || ''}`
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '');
+          const isLpo = /\blpo\b|snatch|clean|olympic/.test(lower);
+          const isCrossfit = /crossfit|wod|hiit|metcon/.test(lower);
+          const isSwim = /swim|nata/.test(lower);
+          const isStrength = !isLpo && !isCrossfit && /weight|strength|muscul|forca|funcional|gym|workout/.test(lower);
+          const isCardio = !isStrength && !isLpo && !isCrossfit && /cardio|run|corrida|treadmill|esteira|swim|nata|bike|cycl|cicl|yoga|mobil|core|walk|caminh|row|remo/.test(lower);
+          const secs = a.moving_time || a.elapsed_time || 0;
+          const distM = Number(a.distance || 0);
+          const startDateTime = String(a.start_date_local || a.start_date || today);
 
-        let paceStr = '';
-        if (distM > 50 && secs > 0) {
-          if (isSwim) {
-            const secPer100m = secs / (distM / 100);
-            paceStr = `${Math.floor(secPer100m / 60)}:${String(Math.round(secPer100m % 60)).padStart(2, '0')} /100m`;
-          } else {
-            const secPerKm = secs / (distM / 1000);
-            paceStr = `${Math.floor(secPerKm / 60)}:${String(Math.round(secPerKm % 60)).padStart(2, '0')} /km`;
+          let paceStr = '';
+          if (distM > 50 && secs > 0) {
+            if (isSwim) {
+              const secPer100m = secs / (distM / 100);
+              paceStr = `${Math.floor(secPer100m / 60)}:${String(Math.round(secPer100m % 60)).padStart(2, '0')} /100m`;
+            } else {
+              const secPerKm = secs / (distM / 1000);
+              paceStr = `${Math.floor(secPerKm / 60)}:${String(Math.round(secPerKm % 60)).padStart(2, '0')} /km`;
+            }
           }
-        }
 
-        const distLabel = distM >= 1000
-          ? (isSwim ? `${Math.round(distM).toLocaleString('pt-BR')} m` : `${(distM / 1000).toFixed(2).replace('.', ',')} km`)
-          : distM > 0
-            ? `${Math.round(distM)} m`
-            : '';
+          const distLabel = distM >= 1000
+            ? (isSwim ? `${Math.round(distM).toLocaleString('pt-BR')} m` : `${(distM / 1000).toFixed(2).replace('.', ',')} km`)
+            : distM > 0
+              ? `${Math.round(distM)} m`
+              : '';
 
-        return {
-          id: String(a.id || Date.now()),
-          date: String(a.start_date_local || today).slice(0, 10),
-          name: a.name || rawType,
-          type: rawType,
-          category: isLpo ? 'lpo' : isCrossfit ? 'crossfit' : isStrength ? 'strength' : isCardio ? 'cardio' : 'other',
-          durationMinutes: Math.max(1, Math.round(secs / 60)),
-          durationFormatted: formatDuration(secs),
-          distanceMeters: distM,
-          distanceLabel: distLabel,
-          paceStr,
-          avgHr: a.average_heartrate ? Math.round(a.average_heartrate) : null,
-          calories: a.calories ? Math.round(a.calories) : null,
-          trainingLoad: a.icu_training_load ? Math.round(a.icu_training_load) : (a.training_load ? Math.round(a.training_load) : null)
-        };
-      }).reverse();
+          return {
+            id: String(a.id || Date.now()),
+            startDateTime,
+            date: startDateTime.slice(0, 10),
+            name: a.name || rawType,
+            type: rawType,
+            category: isLpo ? 'lpo' : isCrossfit ? 'crossfit' : isStrength ? 'strength' : isCardio ? 'cardio' : 'other',
+            durationMinutes: Math.max(1, Math.round(secs / 60)),
+            durationFormatted: formatDuration(secs),
+            distanceMeters: distM,
+            distanceLabel: distLabel,
+            paceStr,
+            avgHr: a.average_heartrate ? Math.round(a.average_heartrate) : null,
+            calories: a.calories ? Math.round(a.calories) : null,
+            trainingLoad: a.icu_training_load ? Math.round(a.icu_training_load) : (a.training_load ? Math.round(a.training_load) : null)
+          };
+        })
+        // Explicitly sort NEWEST FIRST (never rely on API order + .reverse()!)
+        .sort((a, b) => String(b.startDateTime).localeCompare(String(a.startDateTime)));
 
-      state.integrations.recentActivities = parsedActs.slice(0, 45);
+      state.integrations.recentActivities = parsedActs.slice(0, 60);
       const latestStrength = parsedActs.find((a) => a.category === 'strength' || a.category === 'lpo' || a.category === 'crossfit');
       const latestCardio = parsedActs.find((a) => a.category === 'cardio');
       if (latestStrength) {
