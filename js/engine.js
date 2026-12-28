@@ -283,6 +283,39 @@ export function syncCalendarAndMigrate(state, now = new Date()) {
     });
   }
 
+  if (state.version < 15) {
+    state.version = 15;
+    // Sync updated separated Core exercises into templates (preserving user's custom variation renames/additions)
+    ['TREINO_A', 'TREINO_B', 'TREINO_C'].forEach((tid) => {
+      const fresh = structuredClone(WORKOUT_TEMPLATES[tid]);
+      fresh.exercises.forEach((ex) => {
+        const customMeta = state.customExerciseMeta?.[ex.id];
+        if (customMeta?.variations?.length) ex.variations = [...customMeta.variations];
+      });
+      state.templates[tid] = fresh;
+    });
+
+    // Replace combined core_treino_a/b/c in any UNCOMPLETED activeDrafts with the 2 separated Core cards
+    const coreSplitMap = {
+      core_treino_a: WORKOUT_TEMPLATES.TREINO_A.exercises.filter((e) => e.id.startsWith('core_a_')),
+      core_treino_b: WORKOUT_TEMPLATES.TREINO_B.exercises.filter((e) => e.id.startsWith('core_b_')),
+      core_treino_c: WORKOUT_TEMPLATES.TREINO_C.exercises.filter((e) => e.id.startsWith('core_c_'))
+    };
+    Object.values(state.activeDrafts || {}).forEach((d) => {
+      if (!d?.exercises || d.completedAt) return;
+      const nextList = [];
+      d.exercises.forEach((ex) => {
+        const replacement = coreSplitMap[ex.catalogId || ex.id];
+        if (replacement && replacement.length > 0) {
+          replacement.forEach((r) => nextList.push(structuredClone(r)));
+        } else {
+          nextList.push(ex);
+        }
+      });
+      d.exercises = nextList;
+    });
+  }
+
   // Always apply any saved custom variation renames/additions onto templates
   Object.entries(state.customExerciseMeta || {}).forEach(([exId, meta]) => {
     if (!meta?.variations?.length) return;

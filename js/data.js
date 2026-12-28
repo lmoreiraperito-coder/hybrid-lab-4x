@@ -237,15 +237,14 @@ export const WORKOUT_TEMPLATES = {
         sets: makeSets(3, '', 12, '1')
       },
       {
-        id: 'core_treino_a',
-        name: 'Core: Abdominal Infra Paralela + Hollow Hold',
+        id: 'core_a_infra',
+        name: 'Abdominal Infra Paralela',
         selectedVariationIdx: 0,
         variations: [
-          'Core: Abdominal Infra Paralela + Hollow Hold',
+          'Abdominal Infra Paralela',
           'Abdominal Infra no Chão',
           'Abdominal Banco Declinado',
-          'Abdominal Cross (High to Low)',
-          'Bird Dog'
+          'Abdominal Cross (High to Low)'
         ],
         unit: 'bw',
         warmupCount: 0,
@@ -254,8 +253,28 @@ export const WORKOUT_TEMPLATES = {
         rest: "1'00\"",
         targetReps: 15,
         stepKg: 2.5,
-        note: '3×15 • alterne p/ kg se usar carga (Core+Mob. = Cardio no Garmin)',
+        note: '3×15 • alterne p/ kg se usar sobrecarga (Core+Mob. = Cardio no Garmin)',
         sets: makeSets(3, '', 15, '2')
+      },
+      {
+        id: 'core_a_hollow',
+        name: 'Hollow Hold',
+        selectedVariationIdx: 0,
+        variations: [
+          'Hollow Hold',
+          'Bird Dog',
+          'Dead Bug',
+          'Prancha Isométrica'
+        ],
+        unit: 'bw',
+        warmupCount: 0,
+        pattern: 'Core',
+        compound: false,
+        rest: "0'45\"",
+        targetReps: 30,
+        stepKg: 2.5,
+        note: 'Segundos por série (ex.: 30–45s) • lombar colada no chão',
+        sets: makeSets(3, '', 30, '2')
       }
     ]
   },
@@ -443,14 +462,14 @@ export const WORKOUT_TEMPLATES = {
         sets: makeSets(3, '', 12, '1')
       },
       {
-        id: 'core_treino_b',
-        name: 'Core: Low to High Abdominal Cross + Prancha (45")',
+        id: 'core_b_cross',
+        name: 'Abdominal Cross (Low to High)',
         selectedVariationIdx: 0,
         variations: [
-          'Core: Low to High Abdominal Cross + Prancha (45")',
+          'Abdominal Cross (Low to High)',
           'Abdominal Supra',
-          'Plank Toe Touch / Mountain Climber',
-          'Roda Abdominal'
+          'Roda Abdominal',
+          'Abdominal Polia Alta (Crunch)'
         ],
         unit: 'kg',
         warmupCount: 0,
@@ -459,8 +478,28 @@ export const WORKOUT_TEMPLATES = {
         rest: "1'00\"",
         targetReps: 15,
         stepKg: 2.5,
-        note: 'Peso em kg na polia ou alterne p/ Peso Corp. na prancha/supra',
+        note: 'Peso em kg na polia ou alterne p/ Peso Corp. no supra',
         sets: makeSets(3, '', 15, '2')
+      },
+      {
+        id: 'core_b_prancha',
+        name: 'Prancha Isométrica (45")',
+        selectedVariationIdx: 0,
+        variations: [
+          'Prancha Isométrica (45")',
+          'Plank Toe Touch',
+          'Mountain Climber',
+          'Hollow Hold'
+        ],
+        unit: 'bw',
+        warmupCount: 0,
+        pattern: 'Core',
+        compound: false,
+        rest: "0'45\"",
+        targetReps: 45,
+        stepKg: 2.5,
+        note: 'Segundos por série (ex.: 45s) • abdômen e glúteo firmes',
+        sets: makeSets(4, '', 45, '2')
       }
     ]
   },
@@ -647,14 +686,14 @@ export const WORKOUT_TEMPLATES = {
         sets: makeSets(3, '', 15, '1')
       },
       {
-        id: 'core_treino_c',
-        name: 'Core: Pallof Press (Abdominal Cross) + Prancha Lateral',
+        id: 'core_c_pallof',
+        name: 'Pallof Press (Polia)',
         selectedVariationIdx: 0,
         variations: [
-          'Core: Pallof Press (Abdominal Cross) + Prancha Lateral',
+          'Pallof Press (Polia)',
           'Abdominal Polia Lateral',
-          'Abdominal Oblíquo no Chão',
-          'Woodchopper na polia média'
+          'Woodchopper (Polia Média)',
+          'Abdominal Oblíquo no Chão'
         ],
         unit: 'kg',
         warmupCount: 0,
@@ -663,7 +702,27 @@ export const WORKOUT_TEMPLATES = {
         rest: "1'00\"",
         targetReps: 15,
         stepKg: 2.5,
-        note: 'Peso em kg na polia ou alterne p/ Peso Corp. no chão (3×15)',
+        note: 'Peso em kg na polia • anti-rotação de tronco (15 reps/lado)',
+        sets: makeSets(3, '', 15, '2')
+      },
+      {
+        id: 'core_c_prancha_lat',
+        name: 'Prancha Lateral com Elevação de Quadril',
+        selectedVariationIdx: 0,
+        variations: [
+          'Prancha Lateral com Elevação de Quadril',
+          'Prancha Lateral Isométrica',
+          'Abdominal Oblíquo no Chão',
+          'Farmer Carry Unilateral'
+        ],
+        unit: 'bw',
+        warmupCount: 0,
+        pattern: 'Core',
+        compound: false,
+        rest: "0'45\"",
+        targetReps: 15,
+        stepKg: 2.5,
+        note: '15 reps ou 30–45s por lado • controle de oblíquos',
         sets: makeSets(3, '', 15, '2')
       }
     ]
