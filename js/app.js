@@ -2854,42 +2854,45 @@ document.addEventListener('change', async (event) => {
   }
 });
 
-// ==================== TOUCH & POINTER DRAG-AND-DROP EXERCISE REORDER ====================
+// ==================== iOS-NATIVE TOUCH & MOUSE DRAG-AND-DROP EXERCISE REORDER ====================
 function initExerciseDragReorder() {
   let draggingId = null;
   let draggedCard = null;
   let dropTargetId = null;
   let dropPosition = 'after';
+  let startY = 0;
 
   const clearIndicators = () => {
+    if (draggedCard) {
+      draggedCard.style.transform = '';
+      draggedCard.style.zIndex = '';
+    }
     document.querySelectorAll('.exercise-card.is-dragging, .exercise-card.drop-before, .exercise-card.drop-after').forEach((el) => {
       el.classList.remove('is-dragging', 'drop-before', 'drop-after');
     });
+    if (mainEl) mainEl.style.overflowY = '';
   };
 
-  document.addEventListener('pointerdown', (e) => {
-    const handle = e.target.closest('[data-drag-handle]');
-    if (!handle) return;
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
+  const beginDrag = (handle, clientY) => {
     const card = handle.closest('.exercise-card[data-exercise-id]');
-    if (!card) return;
-
+    if (!card) return false;
     draggingId = handle.dataset.dragHandle;
     draggedCard = card;
     dropTargetId = null;
+    startY = clientY;
     card.classList.add('is-dragging');
-    try { handle.setPointerCapture(e.pointerId); } catch (_) {}
-    e.preventDefault();
-  });
+    card.style.zIndex = '25';
+    if (mainEl) mainEl.style.overflowY = 'hidden';
+    return true;
+  };
 
-  document.addEventListener('pointermove', (e) => {
-    if (!draggingId) return;
-    e.preventDefault();
+  const updateDrag = (clientY) => {
+    if (!draggingId || !draggedCard) return;
+    const dy = clientY - startY;
+    draggedCard.style.transform = `translate3d(0, ${dy}px, 0) scale(1.02)`;
 
     const cards = Array.from(document.querySelectorAll('.exercise-card[data-exercise-id]'));
-    document.querySelectorAll('.exercise-card.drop-before, .exercise-card.drop-after').forEach((el) => {
-      el.classList.remove('drop-before', 'drop-after');
-    });
+    cards.forEach((el) => el.classList.remove('drop-before', 'drop-after'));
 
     let bestCard = null;
     let bestPos = 'after';
@@ -2897,9 +2900,9 @@ function initExerciseDragReorder() {
       const cid = c.dataset.exerciseId;
       if (cid === draggingId) continue;
       const rect = c.getBoundingClientRect();
-      if (e.clientY >= rect.top - 12 && e.clientY <= rect.bottom + 12) {
+      if (clientY >= rect.top - 14 && clientY <= rect.bottom + 14) {
         bestCard = c;
-        bestPos = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+        bestPos = clientY < rect.top + rect.height / 2 ? 'before' : 'after';
         break;
       }
     }
@@ -2912,21 +2915,30 @@ function initExerciseDragReorder() {
       dropTargetId = null;
     }
 
-    // Gentle auto-scroll near top/bottom of viewport while dragging
-    const mainRect = mainEl.getBoundingClientRect();
-    if (e.clientY < mainRect.top + 55) mainEl.scrollTop -= 10;
-    else if (e.clientY > mainRect.bottom - 55) mainEl.scrollTop += 10;
-  }, { passive: false });
+    // Gentle auto-scroll near top/bottom edges of viewport while dragging
+    if (mainEl) {
+      const mainRect = mainEl.getBoundingClientRect();
+      if (clientY < mainRect.top + 60) {
+        mainEl.style.overflowY = 'auto';
+        mainEl.scrollTop -= 12;
+        mainEl.style.overflowY = 'hidden';
+      } else if (clientY > mainRect.bottom - 70) {
+        mainEl.style.overflowY = 'auto';
+        mainEl.scrollTop += 12;
+        mainEl.style.overflowY = 'hidden';
+      }
+    }
+  };
 
   const finishDrag = async () => {
     if (!draggingId) return;
     const fromId = draggingId;
     const toId = dropTargetId;
     const pos = dropPosition;
+    clearIndicators();
     draggingId = null;
     draggedCard = null;
     dropTargetId = null;
-    clearIndicators();
 
     if (!toId || fromId === toId) return;
     const resolved = resolveDayWorkout(state, state.selectedDayKey, state.selectedSlot);
@@ -2948,8 +2960,41 @@ function initExerciseDragReorder() {
     showToast('Ordem dos exercícios atualizada!');
   };
 
-  document.addEventListener('pointerup', finishDrag);
-  document.addEventListener('pointercancel', finishDrag);
+  // Native iOS Touch Events (passive: false so Safari NEVER steals drag for scrolling!)
+  document.addEventListener('touchstart', (e) => {
+    const handle = e.target.closest('[data-drag-handle]');
+    if (!handle || !e.touches?.[0]) return;
+    if (beginDrag(handle, e.touches[0].clientY)) {
+      e.preventDefault();
+    }
+  }, { passive: false });
+
+  document.addEventListener('touchmove', (e) => {
+    if (!draggingId || !e.touches?.[0]) return;
+    e.preventDefault();
+    updateDrag(e.touches[0].clientY);
+  }, { passive: false });
+
+  document.addEventListener('touchend', finishDrag);
+  document.addEventListener('touchcancel', finishDrag);
+
+  // Desktop Mouse Events
+  document.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    const handle = e.target.closest('[data-drag-handle]');
+    if (!handle) return;
+    if (beginDrag(handle, e.clientY)) {
+      e.preventDefault();
+    }
+  });
+
+  document.addEventListener('mousemove', (e) => {
+    if (!draggingId) return;
+    e.preventDefault();
+    updateDrag(e.clientY);
+  });
+
+  document.addEventListener('mouseup', finishDrag);
 }
 
 // ==================== BOOTSTRAP ====================
