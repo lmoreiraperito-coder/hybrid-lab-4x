@@ -575,25 +575,32 @@ export function renderHojeTab(state, userItems = [], printThumbUrls = {}) {
     const activeExName = hasVariations && ex.variations[varIdx] ? ex.variations[varIdx] : ex.name;
     const unit = ex.unit === 'bw' ? 'bw' : 'kg';
     const isDual = Boolean(ex.dualLoad);
+    const isTimed = Boolean(ex.isTimed);
     const firstValidSet = ex.sets?.find((s) => (s.weight !== '' && Number(s.weight) > 0) || (isDual && s.weight2 !== '' && Number(s.weight2) > 0));
     const firstValidW = firstValidSet?.weight ?? '';
     const firstValidW2 = firstValidSet?.weight2 ?? '';
-    const refReps = ex.sets?.[0]?.reps ?? ex.targetReps ?? 10;
+    const refReps = ex.sets?.[0]?.reps ?? ex.targetReps ?? (isTimed ? 45 : 10);
     const isDeletable = Boolean(ex.isAddedExtra || String(ex.id).startsWith('custom_') || String(ex.id).includes('__inst_'));
 
+    const repsText = isTimed ? `${refReps}s` : `× ${refReps}`;
     const weightSummaryText = unit === 'bw' && firstValidW === ''
-      ? `Peso Corp. × ${refReps}`
+      ? `Peso Corp. ${repsText}`
       : isDual && (firstValidW !== '' || firstValidW2 !== '')
         ? `Uni ${firstValidW !== '' ? formatKg(firstValidW) : '—'} + Bilat ${firstValidW2 !== '' ? formatKg(firstValidW2) : '—'} kg`
         : firstValidW !== ''
-          ? `${formatKg(firstValidW)} kg × ${refReps}`
-          : `Definir carga (kg) • ${refReps} reps`;
+          ? `${formatKg(firstValidW)} kg ${repsText}`
+          : isTimed
+            ? `Por tempo • ${refReps}s`
+            : `Definir carga (kg) • ${refReps} reps`;
 
     return `
       <article class="exercise-card ${exDone ? 'all-done' : ''} ${isSkipped ? 'is-skipped' : ''} ${isExpanded ? 'is-expanded' : 'is-collapsed'}" data-exercise-id="${ex.id}">
         <div class="exercise-head" style="margin-bottom:${isExpanded ? '10px' : '0'};">
           <div class="ex-order-col">
-            <span class="ex-order-badge ${exDone ? 'done' : ''} ${isSkipped ? 'skipped' : ''}">${isSkipped ? '—' : exDone ? '✓' : exIdx + 1}</span>
+            <div class="ex-drag-handle" data-drag-handle="${ex.id}" title="Segure e arraste para reordenar">
+              <span class="ex-order-badge ${exDone ? 'done' : ''} ${isSkipped ? 'skipped' : ''}">${isSkipped ? '—' : exDone ? '✓' : exIdx + 1}</span>
+              <span class="drag-grip-dots" aria-hidden="true">⋮⋮</span>
+            </div>
             <div class="ex-reorder-pair">
               <button type="button" class="ex-move-btn" data-action="move-ex-up" data-ex="${ex.id}" ${exIdx === 0 ? 'disabled' : ''} aria-label="Subir exercício">↑</button>
               <button type="button" class="ex-move-btn" data-action="move-ex-down" data-ex="${ex.id}" ${exIdx === visibleExercises.length - 1 ? 'disabled' : ''} aria-label="Descer exercício">↓</button>
@@ -643,6 +650,9 @@ export function renderHojeTab(state, userItems = [], printThumbUrls = {}) {
               <div class="exercise-meta-row">
                 <button type="button" class="rest-chip" data-action="toggle-ex-unit" data-ex="${ex.id}" title="Alternar entre kg e Peso Corporal">
                   ⚖ ${unitLabel(unit)}
+                </button>
+                <button type="button" class="rest-chip" style="${isTimed ? 'background:#EFF6FF;color:#1D4ED8;border-color:rgba(29,78,216,0.35);' : ''}" data-action="toggle-ex-timed" data-ex="${ex.id}" title="Alternar entre Repetições (RIR) e Tempo em segundos (Reserva em seg.)">
+                  ⏳ ${isTimed ? 'Por Tempo (s)' : 'Reps'}
                 </button>
                 <button type="button" class="rest-chip ${isDual ? 'active' : ''}" style="${isDual ? 'background:#EFF6FF;color:#1D4ED8;border-color:rgba(29,78,216,0.35);' : ''}" data-action="toggle-ex-dual" data-ex="${ex.id}" title="2 campos de peso na mesma série (Unilateral + Bilateral)">
                   ⚡ Uni+Bilat${isDual ? ' ✓' : ''}
@@ -705,13 +715,13 @@ export function renderHojeTab(state, userItems = [], printThumbUrls = {}) {
             <div class="sets-header ${isDual ? 'is-dual' : ''}">
               <span>#</span>
               <span>${isDual ? 'Uni / Bilat (kg)' : unit === 'bw' ? 'Extra (kg)' : 'Carga (kg)'}</span>
-              <span>Reps</span>
-              <span>RIR</span>
+              <span>${isTimed ? 'Seg (s)' : 'Reps'}</span>
+              <span>${isTimed ? 'Reserva' : 'RIR'}</span>
               <span>✓</span>
             </div>
             ${ex.sets
               .map((set, sIdx) => {
-                const rirs = ['0', '1', '2', '3', 'Res'];
+                const rirs = isTimed ? ['0s', '5s', '10s', '15s', 'F+'] : ['0', '1', '2', '3', 'Res'];
                 return `
                   <div class="set-row ${isDual ? 'is-dual' : ''} ${set.done ? 'done' : ''}">
                     <span class="set-index">${sIdx + 1}</span>
@@ -726,9 +736,9 @@ export function renderHojeTab(state, userItems = [], printThumbUrls = {}) {
                       </div>
                     `}
                     <div class="set-input-wrap">
-                      <input class="set-input" type="number" inputmode="numeric" step="1" min="0" value="${set.reps}" data-field="reps" data-ex="${ex.id}" data-set="${sIdx}" aria-label="Reps série ${sIdx + 1}" />
+                      <input class="set-input" type="number" inputmode="numeric" step="1" min="0" value="${set.reps}" data-field="reps" data-ex="${ex.id}" data-set="${sIdx}" aria-label="${isTimed ? 'Segundos' : 'Reps'} série ${sIdx + 1}" />
                     </div>
-                    <div class="rir-group" role="group" aria-label="RIR série ${sIdx + 1}">
+                    <div class="rir-group" role="group" aria-label="${isTimed ? 'Segundos em reserva' : 'RIR'} série ${sIdx + 1}">
                       ${rirs
                         .map(
                           (r) => `

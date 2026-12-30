@@ -46,6 +46,7 @@ import {
   switchExerciseVariation,
   renameExerciseVariation,
   addExerciseVariation,
+  deleteExerciseVariation,
   toggleConjugateWithNext,
   buildConsolidatedFromPair,
   getPendingStrongBaseDays,
@@ -1794,6 +1795,23 @@ document.addEventListener('click', async (event) => {
       break;
     }
 
+    case 'toggle-ex-timed': {
+      const resolved = resolveDayWorkout(state, state.selectedDayKey, state.selectedSlot);
+      const draft = getOrCreateWorkoutDraft(state, state.selectedDayKey, resolved.templateId);
+      const ex = draft?.exercises.find((e) => e.id === target.dataset.ex);
+      if (ex) {
+        ex.isTimed = !ex.isTimed;
+        ex.sets.forEach((s) => {
+          s.rir = ex.isTimed ? '10s' : '2';
+        });
+        saveExerciseVariationMemory(state, ex);
+        await persist();
+        renderMain();
+        showToast(ex.isTimed ? '⏳ Modo Por Tempo (s) ativado! Use Reserva em segundos (0s = limite).' : 'Modo Repetições (RIR 0–3) restaurado.');
+      }
+      break;
+    }
+
     case 'toggle-ex-dual': {
       const resolved = resolveDayWorkout(state, state.selectedDayKey, state.selectedSlot);
       const draft = getOrCreateWorkoutDraft(state, state.selectedDayKey, resolved.templateId);
@@ -2092,7 +2110,7 @@ document.addEventListener('click', async (event) => {
               ${ex.variations
                 .map(
                   (vName, idx) => `
-                    <div style="display:flex;gap:6px;align-items:stretch;">
+                    <div style="display:flex;gap:5px;align-items:stretch;">
                       <button
                         type="button"
                         class="btn ${idx === curIdx ? 'btn-soft-cobalt' : 'btn-secondary'}"
@@ -2107,7 +2125,10 @@ document.addEventListener('click', async (event) => {
                         </span>
                         <span style="font-weight:800;color:#1D4ED8;">${idx === curIdx ? '✓' : ''}</span>
                       </button>
-                      <button type="button" class="btn btn-sm btn-secondary" style="padding:0 11px;" data-rename-var-idx="${idx}" title="Consertar / renomear">✏️</button>
+                      <button type="button" class="btn btn-sm btn-secondary" style="padding:0 10px;" data-rename-var-idx="${idx}" title="Consertar / renomear">✏️</button>
+                      ${ex.variations.length > 1 ? `
+                        <button type="button" class="btn btn-sm btn-secondary" style="padding:0 10px;color:#EF4444;" data-delete-var-idx="${idx}" title="Excluir variação">🗑️</button>
+                      ` : ''}
                     </div>
                   `
                 )
@@ -2151,6 +2172,21 @@ document.addEventListener('click', async (event) => {
               mountVarSheet();
               showToast(`Nome atualizado para "${updated.trim()}"!`);
             }
+          };
+        });
+
+        modalRootEl.querySelectorAll('[data-delete-var-idx]').forEach((btn) => {
+          btn.onclick = async () => {
+            const idx = Number(btn.dataset.deleteVarIdx);
+            const vName = ex.variations[idx];
+            if (!window.confirm(`Excluir a variação "${vName}"?`)) return;
+            const res = deleteExerciseVariation(state, ex, idx);
+            if (res.ok) {
+              await persist();
+              renderMain();
+              mountVarSheet();
+            }
+            showToast(res.message);
           };
         });
 
@@ -2818,6 +2854,104 @@ document.addEventListener('change', async (event) => {
   }
 });
 
+// ==================== TOUCH & POINTER DRAG-AND-DROP EXERCISE REORDER ====================
+function initExerciseDragReorder() {
+  let draggingId = null;
+  let draggedCard = null;
+  let dropTargetId = null;
+  let dropPosition = 'after';
+
+  const clearIndicators = () => {
+    document.querySelectorAll('.exercise-card.is-dragging, .exercise-card.drop-before, .exercise-card.drop-after').forEach((el) => {
+      el.classList.remove('is-dragging', 'drop-before', 'drop-after');
+    });
+  };
+
+  document.addEventListener('pointerdown', (e) => {
+    const handle = e.target.closest('[data-drag-handle]');
+    if (!handle) return;
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    const card = handle.closest('.exercise-card[data-exercise-id]');
+    if (!card) return;
+
+    draggingId = handle.dataset.dragHandle;
+    draggedCard = card;
+    dropTargetId = null;
+    card.classList.add('is-dragging');
+    try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+    e.preventDefault();
+  });
+
+  document.addEventListener('pointermove', (e) => {
+    if (!draggingId) return;
+    e.preventDefault();
+
+    const cards = Array.from(document.querySelectorAll('.exercise-card[data-exercise-id]'));
+    document.querySelectorAll('.exercise-card.drop-before, .exercise-card.drop-after').forEach((el) => {
+      el.classList.remove('drop-before', 'drop-after');
+    });
+
+    let bestCard = null;
+    let bestPos = 'after';
+    for (const c of cards) {
+      const cid = c.dataset.exerciseId;
+      if (cid === draggingId) continue;
+      const rect = c.getBoundingClientRect();
+      if (e.clientY >= rect.top - 12 && e.clientY <= rect.bottom + 12) {
+        bestCard = c;
+        bestPos = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+        break;
+      }
+    }
+
+    if (bestCard) {
+      dropTargetId = bestCard.dataset.exerciseId;
+      dropPosition = bestPos;
+      bestCard.classList.add(bestPos === 'before' ? 'drop-before' : 'drop-after');
+    } else {
+      dropTargetId = null;
+    }
+
+    // Gentle auto-scroll near top/bottom of viewport while dragging
+    const mainRect = mainEl.getBoundingClientRect();
+    if (e.clientY < mainRect.top + 55) mainEl.scrollTop -= 10;
+    else if (e.clientY > mainRect.bottom - 55) mainEl.scrollTop += 10;
+  }, { passive: false });
+
+  const finishDrag = async () => {
+    if (!draggingId) return;
+    const fromId = draggingId;
+    const toId = dropTargetId;
+    const pos = dropPosition;
+    draggingId = null;
+    draggedCard = null;
+    dropTargetId = null;
+    clearIndicators();
+
+    if (!toId || fromId === toId) return;
+    const resolved = resolveDayWorkout(state, state.selectedDayKey, state.selectedSlot);
+    const draft = getOrCreateWorkoutDraft(state, state.selectedDayKey, resolved.templateId);
+    if (!draft?.exercises) return;
+
+    const fromIdx = draft.exercises.findIndex((x) => x.id === fromId);
+    if (fromIdx < 0) return;
+    const [moved] = draft.exercises.splice(fromIdx, 1);
+    const toIdx = draft.exercises.findIndex((x) => x.id === toId);
+    if (toIdx < 0) {
+      draft.exercises.splice(fromIdx, 0, moved);
+      return;
+    }
+    const insertIdx = pos === 'before' ? toIdx : toIdx + 1;
+    draft.exercises.splice(insertIdx, 0, moved);
+    await persist();
+    renderMain();
+    showToast('Ordem dos exercícios atualizada!');
+  };
+
+  document.addEventListener('pointerup', finishDrag);
+  document.addEventListener('pointercancel', finishDrag);
+}
+
 // ==================== BOOTSTRAP ====================
 function startLiveClock() {
   setInterval(() => {
@@ -2847,6 +2981,7 @@ async function init() {
   rebuildPrintThumbUrls();
   renderAll();
   startLiveClock();
+  initExerciseDragReorder();
 
   // Auto-sync Garmin silently on startup if connected and last sync was > 30 minutes ago!
   if (state.integrations?.intervalsAthleteId && state.integrations?.intervalsApiKey) {

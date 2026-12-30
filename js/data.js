@@ -267,14 +267,15 @@ export const WORKOUT_TEMPLATES = {
           'Prancha Isométrica'
         ],
         unit: 'bw',
+        isTimed: true,
         warmupCount: 0,
         pattern: 'Core',
         compound: false,
         rest: "0'45\"",
         targetReps: 30,
         stepKg: 2.5,
-        note: 'Segundos por série (ex.: 30–45s) • lombar colada no chão',
-        sets: makeSets(3, '', 30, '2')
+        note: 'Segundos por série (ex.: 30–45s) • Reserva em segundos (0s = limite)',
+        sets: makeSets(3, '', 30, '10s')
       }
     ]
   },
@@ -492,14 +493,15 @@ export const WORKOUT_TEMPLATES = {
           'Hollow Hold'
         ],
         unit: 'bw',
+        isTimed: true,
         warmupCount: 0,
         pattern: 'Core',
         compound: false,
         rest: "0'45\"",
         targetReps: 45,
         stepKg: 2.5,
-        note: 'Segundos por série (ex.: 45s) • abdômen e glúteo firmes',
-        sets: makeSets(4, '', 45, '2')
+        note: 'Segundos por série (ex.: 45s) • Reserva em segundos (0s = falha/limite)',
+        sets: makeSets(4, '', 45, '10s')
       }
     ]
   },
@@ -884,43 +886,36 @@ export const WORKOUT_TEMPLATES = {
 export const BUILTIN_DOCS = [
   {
     id: 'doc_guia_completo_app',
-    name: '📖 Guia Completo do App & Novidades (v3.0.0)',
+    name: '📖 Guia Completo do App & Novidades (v3.1.0)',
     category: 'Resumo do App',
     isBuiltIn: true,
     sizeLabel: 'Atualizado',
-    addedAt: '2026-12-28',
-    content: `HYBRID LAB • 4X — GUIA COMPLETO & NOVIDADES (v3.0.0)
+    addedAt: '2026-12-30',
+    content: `HYBRID LAB • 4X — GUIA COMPLETO & NOVIDADES (v3.1.0)
 
 ========================================
-1. VISUAL APPLE CLEAN LIGHT (3 ABAS)
+1. NOVIDADES v3.1.0
 ========================================
-• Barra inferior em pílula flutuante com 3 abas: Hoje | Radar | Acervo.
-• Fila Flutuante acessível direto pelo botão 📋 Fila no topo da aba Hoje.
-• Cards de atividades sincronizadas do Garmin (⌚ Garmin • Sincronizado) aparecem automaticamente no dia com Distância, Duração, Pace, FC Média e Carga!
+• Excluir Variações (🗑️): no menu Principal ▾, agora você pode escolher, ✏️ Renomear, ＋ Criar e 🗑️ Excluir variações sem perder os pesos das demais.
+• Garmin no Registro Geral & Evolução Geral: suas atividades do relógio (Força, CrossFit, LPO, Corrida/Natação) entram automaticamente no Registro Geral e nas linhas coloridas de Evolução (sem duplicar o que você já concluiu no app).
+• Segurar & Arrastar (⋮⋮): segure no ícone numérico/⋮⋮ à esquerda do exercício e arraste para reordenar (as setas ↑ ↓ continuam lá também!).
+• Exercícios Por Tempo (⏳): na Prancha, Hollow Hold ou qualquer exercício ativado em "⏳ Por Tempo (s)", a coluna vira Seg (s) e o RIR vira Reserva em segundos (0s = falha/limite | 5s | 10s | 15s | F+).
 
 ========================================
-2. ABA HOJE (SEU TREINO DO DIA)
+2. VISUAL APPLE CLEAN LIGHT (3 ABAS)
 ========================================
-• Trocar / ⏪ Antecipar Treino: troque A/B/C ou antecipe musculação (ex.: segunda → sábado, mantendo LPO 09h como 2ª sessão).
-• 🔄 Consolidar: abre uma janela para você escolher exatamente quais 2 treinos juntar (A+B, A+C ou B+C).
-• Strong Base fixa por semana (SEG–SEX): não repete a semana anterior automaticamente; no Sábado/Domingo lista os dias pendentes de SEG–SEX para você repor.
-• CrossFit & LPO: fixos por data/semana (não entram na Fila Flutuante).
-• Cartões de Exercício:
-  - Só peso em kg (ou Peso Corporal no Core) — simples e direto.
-  - RIR com opção 0 (falha): 0 | 1 | 2 | 3 | R+.
-  - ⚡ Uni + Bilat: 2 campos de peso lado a lado na mesma série (ex.: 27 kg unilateral + 50 kg bilateral na Extensora ou Mesa Flexora).
-  - 🎯 Técnica Especial: Iso Regressiva 5-4-3-2-1 (já marcada no Crucifixo Invertido no Cabo), Método 21, Drop-set ou personalizada.
-  - 🔗 Conjugar (Bi-set): acopla visualmente 2 exercícios juntos mantendo cargas independentes.
-  - Principal ▾ (Variações): todos os "ou" foram separados (incluindo Supino Inclinado Barra Livre vs. Smith), com opção de ✏️ Renomear e ＋ Criar nova variação!
-  - ＋ Adicionar Exercício: busca ao vivo (autocomplete) ao digitar, Padrão automático, ID próprio sem conflitos e botão 🗑️ Excluir.
+• Barra inferior em pílula flutuante: Hoje | Radar | Acervo (e 📋 Fila no topo de Hoje).
+• Cards ⌚ Garmin • Sincronizado aparecem automaticamente no dia com Distância, Duração, Pace, FC Média e Carga!
+• Core separado em cartões individuais nos Treinos A, B e C.
+• Treinos de dias anteriores preservados para sempre na virada de segunda-feira.
 
 ========================================
-3. ABA RADAR & PERFORMANCE + ACERVO
+3. RECURSOS DE TREINO & RADAR
 ========================================
-• Calendário Mensal com bolinhas coloridas (Musculação, CrossFit, LPO, Corrida/Natação) + % de Adesão.
-• Gráfico de Evolução (Geral colorido e Por Exercício) com seletor Dia | Semana | Mês.
-• Volume Semanal & PSE (barras + curva de esforço) + Saúde Articular & Radar (teia).
-• Acervo: progresso da Base Strong Base (6 meses), Quadro da Semana (prints com IA e limpeza em 8 dias) e Diário de CrossFit recolhível (toque para abrir o WOD completo).`
+• Trocar / ⏪ Antecipar Treino (inclusive para Sáb/Dom mantendo LPO 09h) + 🔄 Consolidar escolhendo 2 treinos (A+B, A+C ou B+C).
+• Strong Base fixa por semana (SEG–SEX) + seletor de Strong Base pendente no Sáb/Dom.
+• Só kg / Peso Corporal, RIR com 0 (falha), ⚡ Uni+Bilat (2 slots de peso), 🎯 Técnica (Iso 5-4-3-2-1), 🔗 Conjugar (Bi-set), ⏭️ Não fiz e Autocomplete ao vivo em ＋ Exercício.
+• Radar & Performance: Calendário Mensal colorido + Evolução por Dia | Semana | Mês + Volume & PSE + Saúde Articular + Diário de CrossFit recolhível no Acervo.`
   },
   {
     id: 'doc_fila_flutuante',

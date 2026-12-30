@@ -624,13 +624,14 @@ export function ensureExerciseWarmupSets(ex, state = null) {
   if (!ex.unit || ex.unit === 'placas') ex.unit = ex.pattern === 'Core' ? 'bw' : 'kg';
   if (ex.skipped === undefined) ex.skipped = false;
   if (ex.dualLoad === undefined) ex.dualLoad = false;
+  if (ex.isTimed === undefined) ex.isTimed = /prancha|plank|hollow|isometr|hold/i.test(ex.name || '');
   if (ex.technique === undefined) ex.technique = '';
   if (ex.warmupCount === undefined) ex.warmupCount = ex.compound ? 2 : 0;
   (ex.sets || []).forEach((s) => {
     if (s.weight2 === undefined) s.weight2 = '';
   });
 
-  // Hydrate remembered weights/unit/dualLoad/technique/warmupCount for THIS exact exercise + variation
+  // Hydrate remembered weights/unit/dualLoad/isTimed/technique/warmupCount for THIS exact exercise + variation
   const memBaseId = ex.catalogId || ex.id;
   if (state?.variationMemory) {
     const key = getVariationMemoryKey(memBaseId, ex.selectedVariationIdx || 0);
@@ -638,6 +639,7 @@ export function ensureExerciseWarmupSets(ex, state = null) {
     if (mem && !ex._hydratedMem) {
       if (mem.unit && mem.unit !== 'placas') ex.unit = mem.unit;
       if (mem.dualLoad !== undefined) ex.dualLoad = Boolean(mem.dualLoad);
+      if (mem.isTimed !== undefined) ex.isTimed = Boolean(mem.isTimed);
       if (mem.technique !== undefined && !ex.technique) ex.technique = mem.technique;
       if (mem.warmupCount !== undefined) ex.warmupCount = mem.warmupCount;
       if (Array.isArray(mem.weights) && mem.weights.some((w) => w !== '' && w !== null && w !== undefined)) {
@@ -678,6 +680,7 @@ export function saveExerciseVariationMemory(state, ex) {
   state.variationMemory[key] = {
     unit: ex.unit === 'placas' ? 'kg' : (ex.unit || prev.unit || 'kg'),
     dualLoad: Boolean(ex.dualLoad),
+    isTimed: Boolean(ex.isTimed),
     technique: ex.technique || '',
     warmupCount: ex.warmupCount !== undefined ? ex.warmupCount : (prev.warmupCount ?? 0),
     weights: hasAnyWeight ? weights : (prev.weights || []),
@@ -773,6 +776,69 @@ export function addExerciseVariation(state, ex, newName) {
     if (tplEx) tplEx.variations = [...ex.variations];
   });
   return newIdx;
+}
+
+/**
+ * Deletes a variation from an exercise permanently across templates & active drafts,
+ * cleanly shifting variationMemory indices so other variations keep their saved weights!
+ */
+export function deleteExerciseVariation(state, ex, varIdx) {
+  if (!ex || !Array.isArray(ex.variations) || ex.variations.length <= 1) {
+    return { ok: false, message: 'O exercício precisa manter pelo menos 1 nome.' };
+  }
+  const idx = Number(varIdx);
+  if (idx < 0 || idx >= ex.variations.length) {
+    return { ok: false, message: 'Variação inválida.' };
+  }
+
+  const removedName = ex.variations[idx];
+  const oldLen = ex.variations.length;
+  const baseId = ex.catalogId || ex.id;
+
+  // Shift variationMemory indices above idx down by 1 so NO other variation loses its weights!
+  if (state.variationMemory) {
+    for (let i = idx; i < oldLen - 1; i++) {
+      const nextKey = getVariationMemoryKey(baseId, i + 1);
+      const curKey = getVariationMemoryKey(baseId, i);
+      if (state.variationMemory[nextKey]) {
+        state.variationMemory[curKey] = state.variationMemory[nextKey];
+      } else {
+        delete state.variationMemory[curKey];
+      }
+    }
+    delete state.variationMemory[getVariationMemoryKey(baseId, oldLen - 1)];
+  }
+
+  ex.variations.splice(idx, 1);
+  ex.name = ex.variations[0] || ex.name;
+
+  const curIdx = Number(ex.selectedVariationIdx || 0);
+  if (curIdx === idx) {
+    ex.selectedVariationIdx = 0;
+    switchExerciseVariation(state, ex, 0);
+  } else if (curIdx > idx) {
+    ex.selectedVariationIdx = curIdx - 1;
+  }
+
+  if (!state.customExerciseMeta) state.customExerciseMeta = {};
+  state.customExerciseMeta[baseId] = { variations: [...ex.variations] };
+
+  ['TREINO_A', 'TREINO_B', 'TREINO_C'].forEach((tid) => {
+    const tplEx = state.templates?.[tid]?.exercises?.find((e) => e.id === baseId);
+    if (tplEx) {
+      tplEx.variations = [...ex.variations];
+      tplEx.name = ex.variations[0] || tplEx.name;
+      if (Number(tplEx.selectedVariationIdx || 0) >= tplEx.variations.length) {
+        tplEx.selectedVariationIdx = 0;
+      }
+    }
+  });
+
+  if (idx === 0 && state.exerciseCatalog?.[baseId]) {
+    state.exerciseCatalog[baseId].name = ex.variations[0];
+  }
+
+  return { ok: true, message: `Variação "${removedName}" excluída.` };
 }
 
 /**
@@ -1832,7 +1898,64 @@ export function getGeneralEvolutionAnalytics(state, granularity = 'week') {
     week: lpo.week || state.athlete.week || 1
   }));
 
-  const unifiedRecords = [...strengthEntries, ...lpoEntries, ...cfEntries, ...cardioEntries].sort((a, b) =>
+  // Include synced Garmin activities (Intervals.icu) in Registro Geral + Evolução Geral,
+  // deduplicating any date+category already logged manually in the app so nothing is double-counted!
+  const manualDateCatKeys = new Set(
+    [...strengthEntries, ...lpoEntries, ...cfEntries, ...cardioEntries].map((e) => `${(e.date || '').slice(0, 10)}__${e.category}`)
+  );
+
+  const curMondayISO = state.lastWeekMondayISO || getMondayISO(new Date());
+  const curCycleWeek = Number(state.athlete.week || 1);
+  const inferWeekFromISO = (iso) => {
+    if (!iso || iso.length < 10) return curCycleWeek;
+    const diffDays = Math.round((parseLocalISO(iso).getTime() - parseLocalISO(curMondayISO).getTime()) / 86400000);
+    const weekDelta = Math.floor(diffDays / 7);
+    return Math.max(1, curCycleWeek + weekDelta);
+  };
+
+  const garminOnlyEntries = [];
+  (state.integrations?.recentActivities || []).forEach((act) => {
+    if (!act?.date) return;
+    const cat = act.category === 'lpo'
+      ? 'lpo'
+      : act.category === 'crossfit'
+        ? 'crossfit'
+        : act.category === 'cardio'
+          ? 'cardio'
+          : 'strength';
+    const dedupKey = `${act.date}__${cat}`;
+    if (manualDateCatKeys.has(dedupKey)) return;
+
+    const badgeMap = {
+      strength: { badge: '⌚ Garmin • Força', badgeClass: 'badge-emerald' },
+      lpo: { badge: '⌚ Garmin • LPO', badgeClass: 'badge-amber' },
+      crossfit: { badge: '⌚ Garmin • CF', badgeClass: 'badge-violet' },
+      cardio: { badge: '⌚ Garmin • Cardio', badgeClass: 'badge-cobalt' }
+    };
+    const meta = badgeMap[cat] || badgeMap.strength;
+    const detailParts = [];
+    if (act.distanceLabel) detailParts.push(act.distanceLabel);
+    if (act.paceStr) detailParts.push(act.paceStr);
+    if (act.avgHr) detailParts.push(`FC ${act.avgHr} bpm`);
+    if (act.calories) detailParts.push(`${act.calories} kcal`);
+
+    garminOnlyEntries.push({
+      id: `garmin_${act.id}`,
+      date: act.date,
+      category: cat,
+      badge: meta.badge,
+      badgeClass: meta.badgeClass,
+      title: act.name || act.type || 'Atividade Garmin',
+      detail: detailParts.join(' • ') || act.type || 'Sincronizado do Garmin',
+      durationMin: Number(act.durationMinutes || 0),
+      durationStr: act.durationFormatted || (act.durationMinutes ? `${act.durationMinutes} min` : ''),
+      pse: null,
+      week: inferWeekFromISO(act.date),
+      fromGarmin: true
+    });
+  });
+
+  const unifiedRecords = [...strengthEntries, ...lpoEntries, ...cfEntries, ...cardioEntries, ...garminOnlyEntries].sort((a, b) =>
     String(b.date || '').localeCompare(String(a.date || ''))
   );
 
@@ -1840,7 +1963,8 @@ export function getGeneralEvolutionAnalytics(state, granularity = 'week') {
   const totalMinutes =
     strengthEntries.reduce((acc, e) => acc + (e.durationMin || 0), 0) +
     lpoEntries.reduce((acc, e) => acc + (e.durationMin || 0), 0) +
-    cfEntries.reduce((acc, e) => acc + (e.durationMin || 0), 0);
+    cfEntries.reduce((acc, e) => acc + (e.durationMin || 0), 0) +
+    garminOnlyEntries.reduce((acc, e) => acc + (e.durationMin || 0), 0);
 
   const pseValues = [...strengthEntries, ...lpoEntries, ...cfEntries]
     .map((e) => Number(e.pse || 0))
@@ -1919,8 +2043,15 @@ export function getGeneralEvolutionAnalytics(state, granularity = 'week') {
     ? `${Math.floor(totalMinutes / 60)}h${String(totalMinutes % 60).padStart(2, '0')}`
     : `${totalMinutes} min`;
 
-  const pureStrengthCount = strengthEntries.filter((e) => e.category === 'strength').length;
-  const pureLpoCount = lpoEntries.length + strengthEntries.filter((e) => e.category === 'lpo').length;
+  const pureStrengthCount =
+    strengthEntries.filter((e) => e.category === 'strength').length +
+    garminOnlyEntries.filter((e) => e.category === 'strength').length;
+  const pureLpoCount =
+    lpoEntries.length +
+    strengthEntries.filter((e) => e.category === 'lpo').length +
+    garminOnlyEntries.filter((e) => e.category === 'lpo').length;
+  const totalCfCount = cfEntries.length + garminOnlyEntries.filter((e) => e.category === 'crossfit').length;
+  const totalCardioCount = cardioEntries.length + garminOnlyEntries.filter((e) => e.category === 'cardio').length;
 
   return {
     totalWorkouts,
@@ -1929,8 +2060,8 @@ export function getGeneralEvolutionAnalytics(state, granularity = 'week') {
     avgPse,
     strengthCount: pureStrengthCount,
     lpoCount: pureLpoCount,
-    cfCount: cfEntries.length,
-    cardioCount: cardioEntries.length,
+    cfCount: totalCfCount,
+    cardioCount: totalCardioCount,
     weekLabels,
     weeklyPoints,
     modalitySeries,
